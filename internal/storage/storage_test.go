@@ -33,6 +33,7 @@ func TestRepository(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = repo.Close() })
 			suite(t, repo)
+			callerSuite(t, repo)
 			if name == "memory" {
 				return
 			}
@@ -191,6 +192,48 @@ func suite(t *testing.T, repo Repository) {
 	want(err, domain.ErrNotFound)
 	_, err = repo.GetOperation(ctx, s.ID, "chat")
 	want(err, domain.ErrNotFound)
+}
+
+func callerSuite(t *testing.T, repo Repository) {
+	ctx, tenant := t.Context(), domain.NewID("t")
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	c := domain.Caller{
+		ID: domain.NewID("clr"), Tenant: tenant, Name: "web", Role: "client", Scopes: []domain.Scope{domain.ScopeInline},
+		Services: []string{"a"}, RateLimit: &domain.RateLimit{Requests: 1, Per: domain.Duration(time.Second)},
+		Status: domain.StatusActive, Revision: 1, CreatedAt: now, UpdatedAt: now, TokenHash: []byte{0, 1, 2},
+	}
+	if err := repo.CreateCaller(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	dup := c
+	dup.ID = domain.NewID("clr")
+	if err := repo.CreateCaller(ctx, dup); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("duplicate name: %v", err)
+	}
+	got, err := repo.GetCaller(ctx, c.ID)
+	if err != nil || !reflect.DeepEqual(got, c) {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	c.TokenHash, c.Role = []byte{9}, "viewer"
+	if err := repo.UpdateCaller(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.UpdateCaller(ctx, c); !errors.Is(err, domain.ErrConflict) {
+		t.Errorf("stale update: %v", err)
+	}
+	list, err := repo.ListCallers(ctx, tenant)
+	if err != nil || len(list) != 1 || list[0].TokenHash[0] != 9 || list[0].Role != "viewer" || list[0].Revision != 2 {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	if err := repo.DeleteCaller(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.GetCaller(ctx, c.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("after delete: %v", err)
+	}
+	if err := repo.UpdateCaller(ctx, c); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("update after delete: %v", err)
+	}
 }
 
 func TestOpenErrorHidesDSN(t *testing.T) {

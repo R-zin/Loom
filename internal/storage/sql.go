@@ -92,6 +92,17 @@ var migrations = []string{
 		updated_at BIGINT NOT NULL,
 		PRIMARY KEY (service_id, name)
 	);`,
+	`CREATE TABLE callers (
+		id TEXT PRIMARY KEY,
+		tenant TEXT NOT NULL,
+		name TEXT NOT NULL,
+		doc TEXT NOT NULL,
+		token_hash BLOB NOT NULL,
+		revision BIGINT NOT NULL,
+		created_at BIGINT NOT NULL,
+		updated_at BIGINT NOT NULL,
+		UNIQUE (tenant, name)
+	);`,
 }
 
 func (s *SQL) migrate(ctx context.Context) error {
@@ -398,6 +409,64 @@ func (s *SQL) ListOperations(ctx context.Context, serviceID string) ([]domain.Op
 // DeleteOperation implements Repository.
 func (s *SQL) DeleteOperation(ctx context.Context, serviceID, name string) error {
 	return deleted(s.exec(ctx, `DELETE FROM operations WHERE service_id = ? AND name = ?`, serviceID, name))
+}
+
+const callerCols = `id, tenant, name, doc, token_hash, revision, created_at, updated_at`
+
+func scanCaller(r scanner) (domain.Caller, error) {
+	var (
+		c                domain.Caller
+		id, tenant, name string
+		doc, hash        []byte
+		rev, created, up int64
+	)
+	if err := r.Scan(&id, &tenant, &name, &doc, &hash, &rev, &created, &up); err != nil {
+		return c, translate(err)
+	}
+	if err := json.Unmarshal(doc, &c); err != nil {
+		return c, fmt.Errorf("storage: decode caller %s: %w", id, err)
+	}
+	c.ID, c.Tenant, c.Name, c.TokenHash, c.Revision = id, tenant, name, hash, rev
+	c.CreatedAt, c.UpdatedAt = fromMicros(created), fromMicros(up)
+	return c, nil
+}
+
+// CreateCaller implements Repository.
+func (s *SQL) CreateCaller(ctx context.Context, c domain.Caller) error {
+	doc, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	_, err = s.exec(ctx, `INSERT INTO callers (`+callerCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.Tenant, c.Name, string(doc), c.TokenHash, c.Revision, micros(c.CreatedAt), micros(c.UpdatedAt))
+	return err
+}
+
+// GetCaller implements Repository.
+func (s *SQL) GetCaller(ctx context.Context, id string) (domain.Caller, error) {
+	return scanCaller(s.db.QueryRowContext(ctx, s.bind(`SELECT `+callerCols+` FROM callers WHERE id = ?`), id))
+}
+
+// ListCallers implements Repository.
+func (s *SQL) ListCallers(ctx context.Context, tenant string) ([]domain.Caller, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+callerCols+` FROM callers WHERE tenant = ? ORDER BY name`), tenant)
+	return collect(rows, err, scanCaller)
+}
+
+// UpdateCaller implements Repository.
+func (s *SQL) UpdateCaller(ctx context.Context, c domain.Caller) error {
+	doc, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	n, err := s.exec(ctx, `UPDATE callers SET doc = ?, token_hash = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?`,
+		string(doc), c.TokenHash, micros(c.UpdatedAt), c.ID, c.Revision)
+	return s.updated(ctx, n, err, "callers", c.ID)
+}
+
+// DeleteCaller implements Repository.
+func (s *SQL) DeleteCaller(ctx context.Context, id string) error {
+	return deleted(s.exec(ctx, `DELETE FROM callers WHERE id = ?`, id))
 }
 
 // Ping implements Repository.

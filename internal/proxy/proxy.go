@@ -11,7 +11,6 @@ import (
 	"io"
 	"log/slog"
 	"mime"
-	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -54,22 +53,6 @@ type Engine struct {
 	metrics   *telemetry.Metrics
 	catalog   *catalog
 	idem      *idempotency
-}
-
-// NewTransport returns a pooled transport for upstream calls. It ignores proxy
-// variables and never follows redirects, which RoundTrip leaves to the caller.
-func NewTransport() *http.Transport {
-	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
-	return &http.Transport{
-		DialContext:            dialer.DialContext,
-		ForceAttemptHTTP2:      true,
-		MaxIdleConns:           1024,
-		MaxIdleConnsPerHost:    256,
-		IdleConnTimeout:        90 * time.Second,
-		TLSHandshakeTimeout:    10 * time.Second,
-		ExpectContinueTimeout:  time.Second,
-		MaxResponseHeaderBytes: 256 << 10,
-	}
 }
 
 // NewEngine wires an Engine. Changes made through reg take effect at once.

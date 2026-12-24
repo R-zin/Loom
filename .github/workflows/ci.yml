@@ -50,3 +50,20 @@ jobs:
       - run: make build
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: make up
+      - run: make smoke
+      - name: clean exit on SIGTERM, and no secret in the logs
+        run: |
+          docker compose stop loom
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq loom)")" = 0
+          docker compose logs loom > loom.log
+          grep -q '"msg":"stopped"' loom.log
+          . ./.env
+          ! grep -F -e demo-key-1 -e "$LOOM_ADMIN_TOKEN" -e "$POSTGRES_PASSWORD" loom.log
+      - if: failure()
+        run: docker compose logs

@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"sync/atomic"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
@@ -15,17 +16,34 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-type requestIDKey struct{}
+type correlationKey struct{}
+
+// correlation is shared by everything that handles a request. The caller is
+// only known once it has been authenticated.
+type correlation struct {
+	requestID string
+	callerID  atomic.Pointer[string]
+}
 
 // WithRequestID attaches the correlation ID that logs and responses carry.
 func WithRequestID(ctx context.Context, id string) context.Context {
-	return context.WithValue(ctx, requestIDKey{}, id)
+	return context.WithValue(ctx, correlationKey{}, &correlation{requestID: id})
 }
 
 // RequestID returns the current correlation ID, if any.
 func RequestID(ctx context.Context) string {
-	id, _ := ctx.Value(requestIDKey{}).(string)
-	return id
+	if c, ok := ctx.Value(correlationKey{}).(*correlation); ok {
+		return c.requestID
+	}
+	return ""
+}
+
+// SetCaller names the authenticated caller in all further logs of the request,
+// including those written by outer middleware.
+func SetCaller(ctx context.Context, id string) {
+	if c, ok := ctx.Value(correlationKey{}).(*correlation); ok {
+		c.callerID.Store(&id)
+	}
 }
 
 // LogHandler adds the request, trace and span IDs found in the context.
@@ -33,8 +51,11 @@ type LogHandler struct{ slog.Handler }
 
 // Handle implements slog.Handler.
 func (h LogHandler) Handle(ctx context.Context, r slog.Record) error {
-	if id := RequestID(ctx); id != "" {
-		r.AddAttrs(slog.String("request_id", id))
+	if c, ok := ctx.Value(correlationKey{}).(*correlation); ok {
+		r.AddAttrs(slog.String("request_id", c.requestID))
+		if id := c.callerID.Load(); id != nil {
+			r.AddAttrs(slog.String("caller_id", *id))
+		}
 	}
 	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
 		r.AddAttrs(slog.String("trace_id", sc.TraceID().String()), slog.String("span_id", sc.SpanID().String()))

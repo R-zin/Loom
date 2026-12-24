@@ -26,8 +26,16 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 		s.finish(w, r, start, labels, err)
 		return
 	}
+	scope := domain.ScopeOperation
+	if req.Schema != nil {
+		scope = domain.ScopeInline
+	}
+	if err := who(r).allow(scope, req.Service); err != nil {
+		s.finish(w, r, start, labels, err)
+		return
+	}
 	req.IdempotencyKey = cmp.Or(req.IdempotencyKey, r.Header.Get("Idempotency-Key"))
-	res, stream, err := s.Engine.Route(r.Context(), tenant(r), tenant(r), req, &labels)
+	res, stream, err := s.Engine.Route(r.Context(), tenant(r), who(r).caller.ID, req, &labels)
 	switch {
 	case err != nil:
 		s.finish(w, r, start, labels, err)
@@ -43,6 +51,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 // passthrough handles /v1/proxy/{service}/{path...} and mirrors the upstream.
 func (s *Server) passthrough(w http.ResponseWriter, r *http.Request) {
 	start, labels := time.Now(), proxy.Labels{}
+	if err := who(r).allow(domain.ScopePassthrough, r.PathValue("service")); err != nil {
+		s.finish(w, r, start, labels, err)
+		return
+	}
 	body, err := s.readBody(w, r, s.MaxBodyBytes)
 	if err != nil {
 		s.finish(w, r, start, labels, err)
@@ -105,7 +117,3 @@ func (s *Server) relay(w http.ResponseWriter, r *http.Request, start time.Time, 
 		}
 	}
 }
-
-// tenant returns the tenant a request acts on. Until caller identities exist,
-// there is only one.
-func tenant(*http.Request) string { return domain.DefaultTenant }
