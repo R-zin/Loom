@@ -158,6 +158,20 @@ func TestToolList(t *testing.T) {
 	}
 }
 
+// However many services there are, their introduction must not fill up the
+// model's context.
+func TestInstructionsAreShort(t *testing.T) {
+	h, _ := live(t, `{}`, okUpstream)
+	for _, svc := range []string{"a", "b", "c", "d", "e"} {
+		h.admin("POST", "/admin/v1/services", `{"name":"`+svc+`","description":"`+strings.Repeat("x", 1000)+`","base_url":"http://127.0.0.1:1"}`, 201, nil)
+		h.admin("PUT", "/admin/v1/services/"+svc+"/operations/ping", `{"method":"GET","path":"/","tool":{"description":"Pings."}}`, 200, nil)
+	}
+	got := h.rpc(h.caller(`{"name":"all","role":"client"}`).Token, "/mcp", modern, "server/discover", `{}`).Result.Instructions
+	if len(got) > maxInstructions+30 || !strings.HasSuffix(got, " more bytes]") {
+		t.Errorf("%d bytes: %.100s", len(got), got)
+	}
+}
+
 func TestClipKeepsCharactersWhole(t *testing.T) {
 	for limit, want := range map[int]string{7: "aééé", 5: "aéé… [2 more bytes]", 4: "aé… [4 more bytes]", 0: "… [7 more bytes]"} {
 		if got := clip("aééé", limit); got != want {
