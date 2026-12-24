@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/R-zin/Loom/internal/compiler"
 	"github.com/R-zin/Loom/internal/domain"
 	"github.com/R-zin/Loom/internal/secret"
 	"github.com/R-zin/Loom/internal/storage"
@@ -24,15 +25,17 @@ const (
 
 // Registry manages services and their key pools.
 type Registry struct {
-	repo  storage.Repository
-	vault *vault.Vault
-	now   func() time.Time
+	repo     storage.Repository
+	vault    *vault.Vault
+	compiler *compiler.Compiler
+	now      func() time.Time
 }
 
 // New returns a Registry.
-func New(repo storage.Repository, v *vault.Vault) *Registry {
+func New(repo storage.Repository, v *vault.Vault, c *compiler.Compiler) *Registry {
 	// Microseconds are the finest resolution every backend can store.
-	return &Registry{repo: repo, vault: v, now: func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }}
+	now := func() time.Time { return time.Now().UTC().Truncate(time.Microsecond) }
+	return &Registry{repo: repo, vault: v, compiler: c, now: now}
 }
 
 // ServiceInput is the writable part of a service.
@@ -98,7 +101,7 @@ func (r *Registry) ReplaceService(ctx context.Context, tenant, name string, in S
 	return s, nil
 }
 
-// DeleteService removes a service together with its keys.
+// DeleteService removes a service together with its keys and operations.
 func (r *Registry) DeleteService(ctx context.Context, tenant, name string) error {
 	s, err := r.repo.GetService(ctx, tenant, name)
 	if err != nil {
@@ -396,7 +399,52 @@ func (r *Registry) DeleteKey(ctx context.Context, tenant, service, id string) er
 	return r.repo.DeleteKey(ctx, k.ServiceID, k.ID)
 }
 
-// RewrapResult summarises a KEK rotation pass.
+// PutOperation registers or replaces a named operation. Its schemas are compiled
+// first, so a broken descriptor is refused here and not at request time.
+func (r *Registry) PutOperation(ctx context.Context, tenant, service, name string, spec domain.SchemaSpec) (domain.Operation, error) {
+	op := domain.Operation{Name: name, Spec: spec, UpdatedAt: r.now()}
+	if !domain.ValidName(name) {
+		return op, domain.Invalid("operation", "must be lowercase letters, digits, dots, dashes or underscores")
+	}
+	if _, err := r.compiler.Compile(spec); err != nil {
+		return op, err
+	}
+	svc, err := r.repo.GetService(ctx, tenant, service)
+	if err != nil {
+		return op, err
+	}
+	op.ServiceID = svc.ID
+	return op, r.repo.PutOperation(ctx, op)
+}
+
+// GetOperation returns one registered operation.
+func (r *Registry) GetOperation(ctx context.Context, tenant, service, name string) (domain.Operation, error) {
+	svc, err := r.repo.GetService(ctx, tenant, service)
+	if err != nil {
+		return domain.Operation{}, err
+	}
+	return r.repo.GetOperation(ctx, svc.ID, name)
+}
+
+// ListOperations returns a service's operations ordered by name.
+func (r *Registry) ListOperations(ctx context.Context, tenant, service string) ([]domain.Operation, error) {
+	svc, err := r.repo.GetService(ctx, tenant, service)
+	if err != nil {
+		return nil, err
+	}
+	return r.repo.ListOperations(ctx, svc.ID)
+}
+
+// DeleteOperation removes a registered operation.
+func (r *Registry) DeleteOperation(ctx context.Context, tenant, service, name string) error {
+	svc, err := r.repo.GetService(ctx, tenant, service)
+	if err != nil {
+		return err
+	}
+	return r.repo.DeleteOperation(ctx, svc.ID, name)
+}
+
+// RewrapResult summarizes a KEK rotation pass.
 type RewrapResult struct {
 	Rewrapped int `json:"rewrapped"`
 	Current   int `json:"current"`

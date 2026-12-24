@@ -85,6 +85,13 @@ var migrations = []string{
 		updated_at BIGINT NOT NULL,
 		UNIQUE (service_id, label)
 	);`,
+	`CREATE TABLE operations (
+		service_id TEXT NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		spec TEXT NOT NULL,
+		updated_at BIGINT NOT NULL,
+		PRIMARY KEY (service_id, name)
+	);`,
 }
 
 func (s *SQL) migrate(ctx context.Context) error {
@@ -343,6 +350,54 @@ func (s *SQL) UpdateKey(ctx context.Context, k domain.KeyCredential) error {
 // DeleteKey implements Repository.
 func (s *SQL) DeleteKey(ctx context.Context, serviceID, id string) error {
 	return deleted(s.exec(ctx, `DELETE FROM keys WHERE service_id = ? AND id = ?`, serviceID, id))
+}
+
+const opCols = `service_id, name, spec, updated_at`
+
+func scanOperation(r scanner) (domain.Operation, error) {
+	var (
+		op   domain.Operation
+		spec []byte
+		up   int64
+	)
+	if err := r.Scan(&op.ServiceID, &op.Name, &spec, &up); err != nil {
+		return op, translate(err)
+	}
+	op.UpdatedAt = fromMicros(up)
+	if err := json.Unmarshal(spec, &op.Spec); err != nil {
+		return op, fmt.Errorf("storage: decode operation %s: %w", op.Name, err)
+	}
+	return op, nil
+}
+
+// PutOperation implements Repository.
+func (s *SQL) PutOperation(ctx context.Context, op domain.Operation) error {
+	spec, err := json.Marshal(op.Spec)
+	if err != nil {
+		return err
+	}
+	_, err = s.exec(ctx, `INSERT INTO operations (`+opCols+`) VALUES (?, ?, ?, ?)
+		ON CONFLICT (service_id, name) DO UPDATE SET spec = excluded.spec, updated_at = excluded.updated_at`,
+		op.ServiceID, op.Name, string(spec), micros(op.UpdatedAt))
+	return err
+}
+
+// GetOperation implements Repository.
+func (s *SQL) GetOperation(ctx context.Context, serviceID, name string) (domain.Operation, error) {
+	return scanOperation(s.db.QueryRowContext(ctx,
+		s.bind(`SELECT `+opCols+` FROM operations WHERE service_id = ? AND name = ?`), serviceID, name))
+}
+
+// ListOperations implements Repository.
+func (s *SQL) ListOperations(ctx context.Context, serviceID string) ([]domain.Operation, error) {
+	rows, err := s.db.QueryContext(ctx,
+		s.bind(`SELECT `+opCols+` FROM operations WHERE service_id = ? ORDER BY name`), serviceID)
+	return collect(rows, err, scanOperation)
+}
+
+// DeleteOperation implements Repository.
+func (s *SQL) DeleteOperation(ctx context.Context, serviceID, name string) error {
+	return deleted(s.exec(ctx, `DELETE FROM operations WHERE service_id = ? AND name = ?`, serviceID, name))
 }
 
 // Ping implements Repository.

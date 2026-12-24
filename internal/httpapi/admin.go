@@ -18,7 +18,7 @@ func (s *Server) adminRoutes() http.Handler {
 			}
 			if r.Method != http.MethodGet {
 				s.log.InfoContext(r.Context(), "admin change", "audit", true, "request_id", RequestID(r.Context()),
-					"tenant", tenant(r), "action", r.Pattern, "service", r.PathValue("service"), "key_id", r.PathValue("key"))
+					"tenant", tenant(r), "action", r.Pattern, "service", r.PathValue("service"), "key_id", r.PathValue("key"), "operation", r.PathValue("operation"))
 			}
 			if status == http.StatusNoContent {
 				w.WriteHeader(status)
@@ -91,6 +91,25 @@ func (s *Server) adminRoutes() http.Handler {
 			return s.reg.SetKeyStatus(r.Context(), tenant(r), r.PathValue("service"), r.PathValue("key"), st)
 		})
 	}
+
+	const operations, operation = service + "/operations", service + "/operations/{operation}"
+	handle("GET "+operations, http.StatusOK, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		v, err := s.reg.ListOperations(r.Context(), tenant(r), r.PathValue("service"))
+		return map[string]any{"operations": v}, err
+	})
+	handle("GET "+operation, http.StatusOK, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.reg.GetOperation(r.Context(), tenant(r), r.PathValue("service"), r.PathValue("operation"))
+	})
+	handle("PUT "+operation, http.StatusOK, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var spec domain.SchemaSpec
+		if err := decode(w, r, &spec); err != nil {
+			return nil, err
+		}
+		return s.reg.PutOperation(r.Context(), tenant(r), r.PathValue("service"), r.PathValue("operation"), spec)
+	})
+	handle("DELETE "+operation, http.StatusNoContent, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return nil, s.reg.DeleteOperation(r.Context(), tenant(r), r.PathValue("service"), r.PathValue("operation"))
+	})
 
 	handle("POST /admin/v1/vault/rewrap", http.StatusOK, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return s.reg.Rewrap(r.Context())
