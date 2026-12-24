@@ -22,8 +22,9 @@ import (
 	"github.com/R-zin/Loom/internal/vault"
 )
 
-// compilerCacheBytes bounds the source size of cached operation descriptors.
-const compilerCacheBytes = 16 << 20
+// compilerCacheBytes is the memory for compiled operations. A small one takes up
+// about 40 KiB, times the number of cores while it is in heavy use.
+const compilerCacheBytes = 128 << 20
 
 // Run serves until ctx ends and then shuts down gracefully. Once both listeners
 // are open it reports their addresses to ready, if that is set.

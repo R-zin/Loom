@@ -88,7 +88,9 @@ func TestCompileRejects(t *testing.T) {
 		"relative ref":     `{"$ref":"other.json"}`,
 		"unknown draft":    `{"$schema":"https://evil.test/schema"}`,
 		"dynamic ref":      `{"$dynamicRef":"#x","$defs":{"x":{"$dynamicAnchor":"x"}}}`,
-		"too large":        `{"description":"` + strings.Repeat("a", maxSchemaBytes) + `"}`,
+		"too large":        `{"description":"` + strings.Repeat("a", MaxBytes) + `"}`,
+		"huge number":      `{"maximum":1e999999999}`,
+		"long pattern":     `{"pattern":"` + strings.Repeat("a", maxPattern+1) + `"}`,
 	} {
 		if _, err := Compile(json.RawMessage(s)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -98,6 +100,7 @@ func TestCompileRejects(t *testing.T) {
 
 // Without a budget each of these runs for years.
 func TestExponentialSchemasAreStopped(t *testing.T) {
+	tighten(t)
 	deep := strings.Repeat(`{"x":`, 60) + `1` + strings.Repeat(`}`, 60)
 	twice := func(op, ref string) string { return `"` + op + `":[{"$ref":"` + ref + `"},{"$ref":"` + ref + `"}]` }
 	var chain strings.Builder
