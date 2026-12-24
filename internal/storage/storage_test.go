@@ -236,6 +236,24 @@ func callerSuite(t *testing.T, repo Repository) {
 	}
 }
 
+// Such characters have a meaning in the URI that the driver is given. Loom must
+// not end up with another file than the one it was told to use.
+func TestSQLitePathIsTakenLiterally(t *testing.T) {
+	for _, name := range []string{"a#b.db", "a?b.db", "a%62.db", "a b&c=d.db"} {
+		path := filepath.Join(t.TempDir(), name)
+		r, err := Open(t.Context(), "sqlite:"+path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestOpenErrorHidesDSN(t *testing.T) {
 	_, err := Open(t.Context(), "mysql://root:hunter2@db")
 	if err == nil {
