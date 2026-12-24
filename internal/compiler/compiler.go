@@ -52,6 +52,8 @@ type Operation struct {
 
 	responseSchema *schema.Validator
 	projection     map[string]schema.Pointer
+
+	tool *Tool
 }
 
 // Params are the client's inputs. Path, Query and Headers are JSON objects.
@@ -97,6 +99,9 @@ func (o *Operation) size() int {
 		if s != nil {
 			n += s.Size()
 		}
+	}
+	if o.tool != nil {
+		n += len(o.tool.Input) + len(o.tool.Output)
 	}
 	return n
 }
@@ -163,11 +168,20 @@ func compile(spec domain.SchemaSpec) (*Operation, error) {
 			}
 		}
 	}
+	if spec.Tool != nil {
+		checkTool(spec, fail)
+		if len(bad) == 0 {
+			op.tool = newTool(op, spec, fail)
+		}
+	}
 	if len(bad) > 0 {
 		return nil, &domain.ValidationError{Fields: bad}
 	}
 	return op, nil
 }
+
+// Tool is what agents see of the operation, or nil if it is not published.
+func (o *Operation) Tool() *Tool { return o.tool }
 
 // Timeout is the descriptor's own limit, or zero.
 func (o *Operation) Timeout() time.Duration { return o.timeout }

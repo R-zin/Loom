@@ -166,7 +166,8 @@ func suite(t *testing.T, repo Repository) {
 
 	op := domain.Operation{
 		ServiceID: s.ID, Name: "chat", UpdatedAt: s.CreatedAt,
-		Spec: domain.SchemaSpec{Method: "POST", Path: "/chat", Request: domain.RequestSchema{Body: json.RawMessage(`{"type":"object"}`)}},
+		Spec: domain.SchemaSpec{Method: "POST", Path: "/chat", Request: domain.RequestSchema{Body: json.RawMessage(`{"type":"object"}`)},
+			Tool: &domain.Tool{Description: "Sends a message.", ReadOnly: new(bool), MaxResultBytes: 1}},
 	}
 	must(repo.PutOperation(ctx, op))
 	op.Spec.Path = "/v2/chat"

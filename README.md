@@ -4,10 +4,12 @@ Loom is a schema-driven API router and key-pool proxy, written in Go. You regist
 services and a pool of API keys for each. Clients then send a service name, an operation and
 parameters. Loom validates the parameters against JSON Schema, builds the request, picks a key that is
 not rate limited, signs it and sends it. A 429 on one key moves the request to another key instead of
-failing the caller, and no client needs an SDK or sees a provider's key.
+failing the caller, and no client needs an SDK or sees a provider's key. AI agents can use the same
+operations as tools, over the Model Context Protocol.
 
 - [Quickstart](#quickstart)
 - [Describing operations](#describing-operations)
+- [Tools for AI agents](#tools-for-ai-agents)
 - [Routing and rate limits](#routing-and-rate-limits)
 - [Access control](#access-control)
 - [Architecture](#architecture)
@@ -104,8 +106,8 @@ Metrics are in Prometheus at <http://127.0.0.1:9091>; try `sum by (reason) (loom
 ## Describing operations
 
 An operation is a method, a path template and up to four JSON Schemas (draft 2020-12 unless `$schema`
-says otherwise). Register it under a name, or send it inline with the request, which suits agents that
-work from tool descriptors.
+says otherwise). Register it under a name, or send it inline with the request, which suits programs that
+come with descriptors of their own.
 
 **A chat completion**, with an idempotency key so that a retry by the client cannot run it twice:
 
@@ -165,6 +167,9 @@ Rules worth knowing:
 - What was validated is what is sent: the body is re-encoded from the parsed value. `default` is an
   annotation in JSON Schema and is not filled in.
 - `$ref` works within a schema. References to files and URLs are refused.
+- Schemas and values can come from anyone, so there is a limit to the work they may cause. A schema that is
+  too complex, or too expensive to check a value against, gets a 422 instead of keeping the server busy.
+  Numbers may have up to 400 digits, written out in full.
 - `"content_type": "application/x-www-form-urlencoded"` in `request` sends the body as a form.
 - `"idempotent": true` permits retries and hedging of a POST. By default only GET, HEAD, PUT and
   DELETE are repeated once the upstream may have acted on them. A 429 is always safe to retry.
@@ -177,7 +182,7 @@ Loom's own, which includes the case that every key was rate limited or rejected:
 
 ```json
 {"error": {"code": "validation_failed", "message": "the request is invalid", "request_id": "req_…",
-           "details": [{"field": "params.path/id", "message": "…"}]}}
+           "details": [{"field": "path/id", "message": "got string, want integer"}]}}
 ```
 
 | Status | Codes | Meaning |
@@ -192,6 +197,81 @@ Loom's own, which includes the case that every key was rate limited or rejected:
 
 Streams and pass-through mirror the upstream's status and headers instead. A stream that breaks midway is
 cut off rather than ended cleanly, so that a client cannot mistake it for a complete response.
+
+## Tools for AI agents
+
+Agents reach operations through the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), which
+turns them into tools that a model can call. A call goes the same way as `/v1/route`: it is validated,
+draws on the pool of keys and moves on when one of them is limited. The agent never sees a key.
+
+Publish an operation by giving it a `tool`, and create a caller for the agent:
+
+```bash
+curl -sS -X PUT $LOOM/admin/v1/services/acme/operations/get-item -H "$ADMIN" -d '{
+  "method": "GET",
+  "path": "/v1/items/{id}",
+  "request": {"path": {"properties": {"id": {"type": "integer", "minimum": 1, "description": "Number of the item"}}}},
+  "response": {"projection": {"id": "/id", "title": "/name"}},
+  "tool": {"description": "Looks up an item of the catalog. Use it before you quote a title."}
+}' >/dev/null
+
+export AGENT=$(curl -sS $LOOM/admin/v1/callers -H "$ADMIN" -d '{"name": "assistant", "role": "client", "services": ["acme"]}' | jq -r .token)
+```
+
+Then point an MCP client at `/mcp`. For Claude Code that is:
+
+```sh
+claude mcp add --transport http loom $LOOM/mcp --header "Authorization: Bearer $AGENT"
+```
+
+Or call the tool by hand:
+
+```bash
+curl -sS $LOOM/mcp -H "Authorization: Bearer $AGENT" \
+  -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -d '{
+  "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+  "params": {"name": "acme__get-item", "arguments": {"id": 7}}
+}' | jq .result
+```
+
+```json
+{
+  "content": [{"type": "text", "text": "{\"id\":\"7\",\"title\":\"Item 7\"}"}],
+  "structuredContent": {"id": "7", "title": "Item 7"}
+}
+```
+
+What makes for good tools:
+
+- **Descriptions.** They are all a model has to go by, so say what the operation does and when to use it, and
+  describe its parameters in the schemas. The `description` of the service helps agents to find the right
+  tools among many.
+- **Few tools.** Models choose worse the more tools they see; OpenAI
+  [suggests](https://developers.openai.com/api/docs/guides/function-calling) fewer than 20. `/mcp` offers
+  all that the caller may use, and `/mcp/{service}` those of one service.
+- **Small results.** A `projection` saves tokens on every call. A result of more than 48 KiB is replaced by its
+  beginning and the advice to ask for less, since agents do not show a model much more than that. Set
+  `tool.max_result_bytes` to change it, up to 1 MiB.
+- **Hints.** GET and HEAD are announced as read-only and everything else as destructive, which agents can go
+  by when they decide whether to ask a person first. Override it with `tool.read_only` and `tool.destructive`.
+- **One caller for each agent**, with the role `client`, the `services` it needs and a `rate_limit`. That way the
+  logs tell agents apart, and one of them can be stopped without the others.
+
+How operations become tools:
+
+- A tool is called `service__operation`. Model APIs only take letters, digits, `_` and `-`, up to 64 of them,
+  so an operation with a dot in its name cannot be one.
+- The properties of `path`, `query`, `headers` and `body` become one flat list of arguments, which models fill in
+  more reliably than nested objects. Where that is not possible, because a name occurs twice or a schema says
+  more than which properties there are, the four are arguments themselves.
+- A projection, or a response schema for an object, is published as well, and results then come with structured
+  content that matches it.
+- Whatever goes wrong with a call is told to the model in a result: which argument is invalid, what the
+  upstream answered, or how many seconds to wait when every key is limited.
+- Every request stands alone, so any replica can answer it. Tests cover the protocol versions from 2025-06-18 to
+  2026-07-28. With the latter, an agent that disconnects cancels the request upstream.
+- An `Idempotency-Key` header works as it does for `/v1/route`. Do not make it part of a client's fixed headers, or
+  every later call is taken for a repetition of the first.
 
 ## Routing and rate limits
 
@@ -232,7 +312,7 @@ stored as hashes.
 
 | Role | Scopes |
 | --- | --- |
-| `client` | `route:operation` |
+| `client` | `route:operation`, which includes tools |
 | `agent` | `route:operation`, `route:inline` |
 | `viewer` | `vault:read` |
 | `operator` | `vault:read`, `vault:write` |
@@ -277,6 +357,7 @@ curl -sS $LOOM/admin/v1/callers -H "$ADMIN" -H "X-Loom-Tenant: globex" \
 ```mermaid
 flowchart LR
   C[Client] -->|token| A[httpapi + auth<br>caller, scope, tenant]
+  G[AI agent] -->|MCP, token| A
   A --> P[proxy engine<br>retry, hedge, replay]
   P --> K[compiler + schema<br>validate, build]
   P --> B[balancer<br>pick a key]
@@ -292,10 +373,10 @@ flowchart LR
 | `internal/domain` | Types and their invariants; standard library only |
 | `internal/vault`, `secret`, `redact` | Envelope encryption; a string type that cannot be printed; log scrubbing |
 | `internal/storage`, `registry` | Repositories (memory, SQLite, PostgreSQL) and the logic on top |
-| `internal/schema`, `compiler` | JSON Schema validation; descriptor + params → HTTP request |
+| `internal/schema`, `compiler` | JSON Schema validation; descriptor + params → HTTP request, or a tool |
 | `internal/balancer` | Strategies, GCRA, cooldowns, circuit breakers |
 | `internal/proxy` | The request pipeline, streaming, idempotency |
-| `internal/auth`, `egress`, `httpapi` | Callers and scopes; outbound policy; the HTTP surface |
+| `internal/auth`, `egress`, `httpapi` | Callers and scopes; outbound policy; the HTTP surface and MCP |
 | `internal/telemetry`, `app`, `config` | Metrics, traces and logs; wiring and lifecycle; settings |
 
 Decisions behind it:
@@ -349,12 +430,12 @@ exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 ```sh
 make            # lint, test with the race detector, build into bin/
 make up smoke   # start the stack and test it from the outside
-go test ./test/e2e -run xxx -bench Route
+go test ./test/e2e -run xxx -bench .
 ```
 
 Tests run against PostgreSQL too if `LOOM_TEST_POSTGRES_URL` is set. `test/e2e` runs the real application
 against `internal/mockupstream`, an API that limits each key and records every request that ignores a
 `Retry-After`.
 
-As a reference point, the benchmark above handles about 20,000 requests per second on 4 cores at 2.3 GHz,
-with the client, Loom and the fake upstream sharing the machine.
+As a reference point, the benchmarks above handle about 20,000 requests or 10,000 tool calls per second on
+4 cores at 2.3 GHz, with the client, Loom and the fake upstream sharing the machine.

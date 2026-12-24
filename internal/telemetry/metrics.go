@@ -39,7 +39,7 @@ func NewMetrics() *Metrics {
 		m.reg.MustRegister(h)
 		return h
 	}
-	m.Requests = counter("requests_total", "Client requests by the HTTP status Loom answered with.", "service", "operation", "code")
+	m.Requests = counter("requests_total", "Client requests by the HTTP status Loom answered with; for tool calls, the one that /v1/route would have used.", "service", "operation", "code")
 	m.RequestDuration = histogram("request_duration_seconds", "Time to answer a client request; for streams, until the first byte.", "service")
 	m.Attempts = counter("upstream_attempts_total", "Upstream attempts by outcome.", "service", "outcome")
 	m.UpstreamDuration = histogram("upstream_duration_seconds", "Time per upstream attempt; for streams, until the headers.", "service")

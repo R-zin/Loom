@@ -28,7 +28,7 @@ import (
 const adminToken = "test-admin-token-0123456789"
 
 type harness struct {
-	t    *testing.T
+	t    testing.TB
 	srv  *Server
 	h    http.Handler
 	reg  *registry.Registry
@@ -36,7 +36,7 @@ type harness struct {
 	logs *bytes.Buffer
 }
 
-func newHarness(t *testing.T, dsn, masterKeys string) *harness {
+func newHarness(t testing.TB, dsn, masterKeys string) *harness {
 	t.Helper()
 	kr, err := vault.ParseKeyring(masterKeys)
 	if err != nil {

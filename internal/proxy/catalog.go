@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -110,6 +111,26 @@ func (c *catalog) get(ctx context.Context, tenant, name string) (*view, error) {
 	e.cur.Store(v)
 	c.entries[ref] = e
 	return v, nil
+}
+
+// services lists a tenant's services by name. During a database outage these
+// are the ones that this process has loaded before.
+func (c *catalog) services(ctx context.Context, tenant string) ([]domain.Service, error) {
+	list, err := c.reg.ListServices(ctx, tenant)
+	if err == nil || ctx.Err() != nil {
+		return list, err
+	}
+	for _, v := range c.views() {
+		if v.Service.Tenant == tenant {
+			list = append(list, v.Service)
+		}
+	}
+	if len(list) == 0 {
+		return nil, err
+	}
+	c.log.WarnContext(ctx, "using a stale list of services", "error", err)
+	slices.SortFunc(list, func(a, b domain.Service) int { return strings.Compare(a.Name, b.Name) })
+	return list, nil
 }
 
 func (c *catalog) observe(label string) func(balancer.Event) {

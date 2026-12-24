@@ -71,6 +71,8 @@ func TestScopeMatrix(t *testing.T) {
 		{domain.ScopeOperation, "POST", "/v1/route", `{"service":"up","operation":"op"}`},
 		{domain.ScopeInline, "POST", "/v1/route", inlineCall},
 		{domain.ScopePassthrough, "GET", "/v1/proxy/up/x", ""},
+		{domain.ScopeOperation, "POST", "/mcp", ""},
+		{domain.ScopeOperation, "POST", "/mcp/up", ""},
 	}
 	for _, role := range []string{"platform_admin", "admin", "operator", "viewer", "client", "agent"} {
 		c := h.caller(`{"name":"` + strings.ReplaceAll(role, "_", "-") + `","role":"` + role + `"}`)

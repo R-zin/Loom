@@ -11,12 +11,22 @@ for n in 1 2 3; do
 	api POST /admin/v1/services/mock/keys "{\"label\":\"key-$n\",\"secret\":\"demo-key-$n\"}" >/dev/null
 done
 api PUT /admin/v1/services/mock/operations/get-item \
-	'{"method":"GET","path":"/v1/items/{id}","request":{"path":{"properties":{"id":{"type":"integer"}}}}}' >/dev/null
+	'{"method":"GET","path":"/v1/items/{id}","request":{"path":{"properties":{"id":{"type":"integer"}}}},
+	"tool":{"description":"Looks up an item by its number."}}' >/dev/null
 token=$(api POST /admin/v1/callers '{"name":"smoke","role":"client"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
 
-# One key allows 5 requests per 10 seconds, so the pool can serve exactly 15.
-# The next request finds every key limited and must learn when to come back.
-i=0
+agent() { # method params expected
+	reply=$(curl -sS "$base/mcp" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+		-H 'Accept: application/json, text/event-stream' -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$1\",\"params\":$2}")
+	case $reply in *"$3"*) ;; *) echo "unexpected answer to $1: $reply"; exit 1 ;; esac
+}
+
+# One key allows 5 requests per 10 seconds, so the pool can serve exactly 15,
+# those of agents included. The next request finds every key limited and must
+# learn when to come back.
+agent tools/list '{}' '"name":"mock__get-item"'
+agent tools/call '{"name":"mock__get-item","arguments":{"id":1}}' 'Item 1'
+i=1
 while [ $i -lt 15 ]; do
 	i=$((i + 1))
 	api POST /v1/route "{\"service\":\"mock\",\"operation\":\"get-item\",\"params\":{\"path\":{\"id\":$i}}}" "$token" >/dev/null

@@ -136,7 +136,8 @@ func (l *loom) token(name, role string) string {
 
 var keys = []string{"upstream-secret-1", "upstream-secret-2", "upstream-secret-3"}
 
-// upstream starts the mock and registers it, its keys and two operations.
+// upstream starts the mock and registers it, its keys and two operations, one
+// of which is a tool as well.
 func upstream(t testing.TB, l *loom, o mockupstream.Options, policy, quota string) *mockupstream.Server {
 	t.Helper()
 	o.Keys = keys
@@ -149,8 +150,9 @@ func upstream(t testing.TB, l *loom, o mockupstream.Options, policy, quota strin
 	}
 	l.do(adminToken, "PUT", "/admin/v1/services/mock/operations/get-item", `{
 		"method":"GET","path":"/v1/items/{id}",
-		"request":{"path":{"properties":{"id":{"type":"string","pattern":"^[0-9]+$"}}}},
-		"response":{"projection":{"id":"/id","title":"/name"}}}`, 200)
+		"request":{"path":{"properties":{"id":{"type":"string","pattern":"^[0-9]+$","description":"The item's number."}}}},
+		"response":{"projection":{"id":"/id","title":"/name"}},
+		"tool":{"description":"Looks up an item of the catalog by its number."}}`, 200)
 	l.do(adminToken, "PUT", "/admin/v1/services/mock/operations/chat", `{
 		"method":"POST","path":"/v1/messages",
 		"request":{"body":{"type":"object","required":["prompt"],"additionalProperties":false,
@@ -438,9 +440,11 @@ func TestShutdownTimeoutCancelsStragglers(t *testing.T) {
 	}
 }
 
-// BenchmarkRoute measures full requests, both HTTP hops included, with the
-// client, Loom and the upstream sharing one machine.
-func BenchmarkRoute(b *testing.B) {
+func BenchmarkRoute(b *testing.B) { benchmark(b, "/v1/route", getItem(1)) }
+
+// benchmark measures full requests, both HTTP hops included, with the client,
+// Loom and the upstream sharing one machine.
+func benchmark(b *testing.B, path, body string, header ...string) {
 	cfg := defaults(b)
 	cfg.LogLevel = slog.LevelWarn
 	l := start(b, cfg)
@@ -452,21 +456,24 @@ func BenchmarkRoute(b *testing.B) {
 	b.SetParallelism(16)
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			req, err := http.NewRequestWithContext(b.Context(), "POST", l.url+"/v1/route", strings.NewReader(getItem(1)))
+			req, err := http.NewRequestWithContext(b.Context(), "POST", l.url+path, strings.NewReader(body))
 			if err != nil {
 				b.Error(err)
 				return
 			}
 			req.Header.Set("Authorization", "Bearer "+client)
+			for i := 0; i < len(header); i += 2 {
+				req.Header.Set(header[i], header[i+1])
+			}
 			resp, err := tr.RoundTrip(req)
 			if err != nil {
 				b.Error(err)
 				return
 			}
-			_, _ = io.Copy(io.Discard, resp.Body)
+			reply, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
-			if resp.StatusCode != 200 {
-				b.Errorf("status %d", resp.StatusCode)
+			if resp.StatusCode != 200 || !strings.Contains(string(reply), `"title":"Item 1"`) {
+				b.Errorf("status %d: %s", resp.StatusCode, reply)
 				return
 			}
 		}

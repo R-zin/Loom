@@ -58,6 +58,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/admin/v1/", s.authenticate(s.adminRoutes()))
 	mux.Handle("POST /v1/route", s.authenticate(http.HandlerFunc(s.route)))
 	mux.Handle("/v1/proxy/{service}/{path...}", s.authenticate(http.HandlerFunc(s.passthrough)))
+	agents := s.authenticate(s.agents())
+	mux.Handle("/mcp", agents)
+	mux.Handle("/mcp/{service}", agents)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, &apiError{status: http.StatusNotFound, Code: "not_found", Message: "no such endpoint"})
 	})
@@ -93,6 +96,9 @@ type apiError struct {
 
 func (e *apiError) Error() string { return e.Code + ": " + e.Message }
 
+// retrySeconds rounds up: coming back early would only be refused again.
+func (e *apiError) retrySeconds() int64 { return int64((e.retryAfter + time.Second - 1) / time.Second) }
+
 func classify(err error) *apiError {
 	if e, ok := errors.AsType[*apiError](err); ok {
 		return e
@@ -125,8 +131,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="loom"`)
 	}
 	if e.retryAfter > 0 {
-		// Round up: coming back early would only be refused again.
-		w.Header().Set("Retry-After", strconv.FormatInt(int64((e.retryAfter+time.Second-1)/time.Second), 10))
+		w.Header().Set("Retry-After", strconv.FormatInt(e.retrySeconds(), 10))
 	}
 	e.RequestID = telemetry.RequestID(r.Context())
 	writeJSON(w, e.status, map[string]any{"error": e})
