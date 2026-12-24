@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -16,9 +15,11 @@ import (
 	"github.com/R-zin/Loom/internal/compiler"
 	"github.com/R-zin/Loom/internal/config"
 	"github.com/R-zin/Loom/internal/httpapi"
+	"github.com/R-zin/Loom/internal/proxy"
 	"github.com/R-zin/Loom/internal/redact"
 	"github.com/R-zin/Loom/internal/registry"
 	"github.com/R-zin/Loom/internal/storage"
+	"github.com/R-zin/Loom/internal/telemetry"
 	"github.com/R-zin/Loom/internal/vault"
 )
 
@@ -61,11 +62,29 @@ func run(ctx context.Context) error {
 	}
 	defer func() { _ = repo.Close() }()
 
-	api, err := httpapi.New(registry.New(repo, vault.New(keyring), compiler.New(compilerCacheBytes)), log, cfg.AdminToken)
+	stopTracing, err := telemetry.SetupTracing(ctx)
 	if err != nil {
 		return err
 	}
-	return serve(ctx, cfg, log, api.Handler())
+	defer func() {
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_ = stopTracing(fctx) // lost spans are no reason to fail
+	}()
+
+	comp := compiler.New(compilerCacheBytes)
+	reg := registry.New(repo, vault.New(keyring), comp)
+	metrics := telemetry.NewMetrics()
+	api, err := httpapi.New(httpapi.Config{
+		Registry: reg, Engine: proxy.NewEngine(reg, comp, proxy.NewTransport(), log, metrics), Metrics: metrics, Log: log,
+		AdminToken: cfg.AdminToken, MaxBodyBytes: cfg.MaxBodyBytes, BodyTimeout: time.Minute,
+	})
+	if err != nil {
+		return err
+	}
+	ops := http.NewServeMux()
+	ops.Handle("GET /metrics", metrics.Handler())
+	return serve(ctx, cfg, log, api.Handler(), ops)
 }
 
 func newLogger(cfg config.Config) *slog.Logger {
@@ -74,35 +93,49 @@ func newLogger(cfg config.Config) *slog.Logger {
 	if cfg.LogFormat == "text" {
 		h = slog.NewTextHandler(os.Stdout, opts)
 	}
-	return slog.New(redact.NewHandler(h))
+	return slog.New(telemetry.LogHandler{Handler: redact.NewHandler(h)})
 }
 
-func serve(ctx context.Context, cfg config.Config, log *slog.Logger, h http.Handler) error {
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Addr)
+// serve runs the public and the ops listener until ctx ends, then lets requests
+// in flight finish. The ops listener stops last, so the final scrape sees them.
+func serve(ctx context.Context, cfg config.Config, log *slog.Logger, api, ops http.Handler) error {
+	errc := make(chan error, 2)
+	start := func(name, addr string, h http.Handler) (*http.Server, error) {
+		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+		if err != nil {
+			return nil, err
+		}
+		srv := &http.Server{ // no ReadTimeout: it would cut off long streams
+			Handler:           h,
+			ReadHeaderTimeout: 10 * time.Second,
+			IdleTimeout:       120 * time.Second,
+			MaxHeaderBytes:    64 << 10,
+			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		}
+		go func() { errc <- srv.Serve(ln) }()
+		log.Info("listening", "listener", name, "addr", ln.Addr().String())
+		return srv, nil
+	}
+	opsSrv, err := start("ops", cfg.OpsAddr, ops)
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{
-		Handler:           h,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    64 << 10,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	defer func() { _ = opsSrv.Close() }()
+	apiSrv, err := start("api", cfg.Addr, api)
+	if err != nil {
+		return err
 	}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.Serve(ln) }()
-	log.Info("listening", "addr", ln.Addr().String())
 
 	select {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
 	}
-	log.Info("shutting down", "timeout", cfg.ShutdownTimeout)
+	log.Info("shutting down", "timeout", cfg.ShutdownTimeout.String())
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownTimeout)
 	defer cancel()
-	if err := srv.Shutdown(sctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := apiSrv.Shutdown(sctx); err != nil {
+		_ = apiSrv.Close() // cancels whatever is still running
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil

@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -9,30 +8,31 @@ import (
 	"runtime/debug"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/R-zin/Loom/internal/domain"
+	"github.com/R-zin/Loom/internal/telemetry"
 )
-
-type ctxKey int
-
-const requestIDKey ctxKey = iota
 
 var requestIDRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
-// RequestID returns the correlation ID of the current request, if any.
-func RequestID(ctx context.Context) string {
-	id, _ := ctx.Value(requestIDKey).(string)
-	return id
-}
-
-// requestID honours a well-formed inbound X-Request-ID and creates one otherwise.
-func (s *Server) requestID(next http.Handler) http.Handler {
+// trace establishes the correlation IDs: it honours a well-formed X-Request-ID,
+// continues a W3C traceparent, and starts the server span.
+func (s *Server) trace(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-ID")
 		if !requestIDRE.MatchString(id) {
 			id = domain.NewID("req")
 		}
 		w.Header().Set("X-Request-ID", id)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey, id)))
+		ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+		ctx, span := telemetry.Tracer().Start(telemetry.WithRequestID(ctx, id), r.Method, trace.WithSpanKind(trace.SpanKindServer),
+			trace.WithAttributes(attribute.String("loom.request_id", id)))
+		defer span.End()
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -72,8 +72,7 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 			if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 				level = slog.LevelDebug
 			}
-			s.log.Log(r.Context(), level, "request", "request_id", RequestID(r.Context()),
-				"method", r.Method, "path", r.URL.Path, "status", rec.status, "bytes", rec.bytes,
+			s.Log.Log(r.Context(), level, "request", "method", r.Method, "path", r.URL.Path, "status", rec.status, "bytes", rec.bytes,
 				"duration_ms", time.Since(start).Milliseconds())
 		}()
 		next.ServeHTTP(rec, r)
@@ -90,7 +89,7 @@ func (s *Server) recover(next http.Handler) http.Handler {
 			if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 				panic(v)
 			}
-			s.log.ErrorContext(r.Context(), "panic", "value", v, "stack", string(debug.Stack()))
+			s.Log.ErrorContext(r.Context(), "panic", "value", v, "stack", string(debug.Stack()))
 			if rec, ok := w.(*statusRecorder); ok && rec.status != 0 {
 				panic(http.ErrAbortHandler) // too late for an error body
 			}

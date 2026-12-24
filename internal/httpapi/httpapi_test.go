@@ -10,13 +10,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/R-zin/Loom/internal/compiler"
 	"github.com/R-zin/Loom/internal/domain"
+	"github.com/R-zin/Loom/internal/proxy"
 	"github.com/R-zin/Loom/internal/redact"
 	"github.com/R-zin/Loom/internal/registry"
 	"github.com/R-zin/Loom/internal/secret"
 	"github.com/R-zin/Loom/internal/storage"
+	"github.com/R-zin/Loom/internal/telemetry"
 	"github.com/R-zin/Loom/internal/vault"
 )
 
@@ -42,9 +45,15 @@ func newHarness(t *testing.T, dsn, masterKeys string) *harness {
 	}
 	t.Cleanup(func() { _ = repo.Close() })
 	logs := &bytes.Buffer{}
-	log := slog.New(redact.NewHandler(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	reg := registry.New(repo, vault.New(kr), compiler.New(1<<20))
-	srv, err := New(reg, log, secret.New(adminToken))
+	log := slog.New(telemetry.LogHandler{Handler: redact.NewHandler(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	comp, metrics := compiler.New(1<<20), telemetry.NewMetrics()
+	reg := registry.New(repo, vault.New(kr), comp)
+	tr := proxy.NewTransport()
+	t.Cleanup(tr.CloseIdleConnections)
+	srv, err := New(Config{
+		Registry: reg, Engine: proxy.NewEngine(reg, comp, tr, log, metrics), Metrics: metrics, Log: log,
+		AdminToken: secret.New(adminToken), MaxBodyBytes: 1 << 20, BodyTimeout: 200 * time.Millisecond,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +93,7 @@ func TestAdminAuth(t *testing.T) {
 			t.Errorf("token of length %d: got %d", len(token), w.Code)
 		}
 	}
-	if _, err := New(h.reg, slog.Default(), secret.New("")); err == nil {
+	if _, err := New(Config{}); err == nil {
 		t.Error("an empty admin token must be refused")
 	}
 	if w := h.do("", "GET", "/readyz", ""); w.Code != http.StatusOK {
@@ -273,7 +282,7 @@ func TestMiddleware(t *testing.T) {
 		t.Error("query string was logged")
 	}
 
-	srv := &Server{log: slog.New(slog.DiscardHandler)}
+	srv := &Server{Config: Config{Log: slog.New(slog.DiscardHandler)}}
 	w = httptest.NewRecorder()
 	srv.accessLog(srv.recover(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("boom") }))).
 		ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
