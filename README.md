@@ -466,3 +466,8 @@ As a reference point, the benchmarks above handle about 20,000 requests or 10,00
 change that when the default policy changes. To publish it, import this repository on
 [Vercel](https://vercel.com/new) and keep the settings it proposes: `vercel.json` says that only `website/` is
 deployed.
+
+## License
+
+Loom is licensed under the [Apache License 2.0](LICENSE). The fonts of the console and the website, Familjen Grotesk
+and Reddit Mono, are under the [SIL Open Font License 1.1](website/fonts/license.txt).
