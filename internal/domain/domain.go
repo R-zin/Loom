@@ -219,6 +219,21 @@ type SchemaSpec struct {
 	Timeout  Duration      `json:"timeout,omitempty"`
 	// Idempotent overrides the method-based guess of whether a retry is safe.
 	Idempotent *bool `json:"idempotent,omitempty"`
+	// Tool, if set, publishes the operation to AI agents.
+	Tool *Tool `json:"tool,omitempty"`
+}
+
+// Tool says how an operation appears to agents that speak the Model Context
+// Protocol.
+type Tool struct {
+	// Description tells the model what the operation does and when to use it.
+	Description string `json:"description"`
+	// ReadOnly and Destructive override what the method suggests. Clients go by
+	// them when they decide which calls need a person's approval.
+	ReadOnly    *bool `json:"read_only,omitempty"`
+	Destructive *bool `json:"destructive,omitempty"`
+	// MaxResultBytes caps the text that one call may add to a conversation.
+	MaxResultBytes int `json:"max_result_bytes,omitempty"`
 }
 
 // Operation is a SchemaSpec registered under a name within a service.
@@ -289,5 +304,9 @@ func (s SchemaSpec) Clone() SchemaSpec {
 	s.Response.Schema = slices.Clone(s.Response.Schema)
 	s.Response.Projection = maps.Clone(s.Response.Projection)
 	s.Idempotent = clonePtr(s.Idempotent)
+	if s.Tool = clonePtr(s.Tool); s.Tool != nil {
+		s.Tool.ReadOnly = clonePtr(s.Tool.ReadOnly)
+		s.Tool.Destructive = clonePtr(s.Tool.Destructive)
+	}
 	return s
 }

@@ -83,4 +83,47 @@ func TestCloneIsDeep(t *testing.T) {
 		k.Sealed.Ciphertext[0] != 1 || k.Sealed.WrappedDEK[0] != 1 || !k.ExpiresAt.Equal(exp) {
 		t.Fatalf("clone shares memory: %+v", k)
 	}
+
+	yes := true
+	spec := SchemaSpec{Tool: &Tool{Description: "a", ReadOnly: &yes, Destructive: &yes}}
+	d := spec.Clone()
+	d.Tool.Description, *d.Tool.ReadOnly, *d.Tool.Destructive = "b", false, false
+	if spec.Tool.Description != "a" || !*spec.Tool.ReadOnly || !*spec.Tool.Destructive {
+		t.Fatalf("clone shares memory: %+v", spec.Tool)
+	}
+}
+
+// Agents only send the combined name, so it has to lead back to one operation.
+func TestToolName(t *testing.T) {
+	seen := map[string]string{}
+	for _, service := range []string{"a", "a_", "a__", "a-b", "a__b", "a_b"} {
+		for _, operation := range []string{"b", "b_", "b-c", "b_c", "c"} {
+			name, ok := ToolName(service, operation)
+			if !ok {
+				t.Errorf("%s + %s was refused", service, operation)
+			}
+			pair := service + " + " + operation
+			if other := seen[name]; other != "" {
+				t.Errorf("%s names both %s and %s", name, other, pair)
+			}
+			seen[name] = pair
+			if s, o, ok := ParseToolName(name); !ok || s != service || o != operation {
+				t.Errorf("%s = %s + %s, %t; want %s", name, s, o, ok, pair)
+			}
+		}
+	}
+	long := strings.Repeat("x", 31)
+	if name, ok := ToolName(long, long); !ok || len(name) != 64 {
+		t.Errorf("%d characters were refused", len(name))
+	}
+	for _, bad := range [][2]string{{long, long + "x"}, {"a.b", "c"}, {"a", "b.c"}, {"a", "b__c"}, {"1a", "b"}, {"a", "_b"}, {"", "b"}, {"a", ""}, {"A", "b"}} {
+		if name, ok := ToolName(bad[0], bad[1]); ok {
+			t.Errorf("accepted %q", name)
+		}
+	}
+	for _, bad := range []string{"", "a", "a_b", "__b", "a__", "a__b.c", "a__B"} {
+		if s, o, ok := ParseToolName(bad); ok {
+			t.Errorf("%q = %q + %q", bad, s, o)
+		}
+	}
 }

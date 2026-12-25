@@ -12,10 +12,32 @@ import (
 var (
 	nameRE  = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 	tokenRE = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,128}$")
+	// toolRE is what every large model API accepts as a function name.
+	toolRE = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 )
 
 // ValidName reports whether s can name a tenant, service or operation.
 func ValidName(s string) bool { return nameRE.MatchString(s) }
+
+const toolSeparator = "__"
+
+// ToolName returns the name under which agents see an operation. It is false if
+// the two do not make a name that model APIs accept and ParseToolName can undo.
+func ToolName(service, operation string) (string, bool) {
+	name := service + toolSeparator + operation
+	return name, toolRE.MatchString(name) && ValidName(service) && ValidName(operation) && !strings.Contains(operation, toolSeparator)
+}
+
+// ParseToolName is the inverse of ToolName.
+func ParseToolName(name string) (service, operation string, ok bool) {
+	i := strings.LastIndex(name, toolSeparator)
+	if i < 0 {
+		return "", "", false
+	}
+	service, operation = name[:i], name[i+len(toolSeparator):]
+	_, ok = ToolName(service, operation)
+	return service, operation, ok
+}
 
 // ValidHeaderName reports whether s is an RFC 9110 token.
 func ValidHeaderName(s string) bool { return tokenRE.MatchString(s) }

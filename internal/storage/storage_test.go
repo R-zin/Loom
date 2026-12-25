@@ -166,7 +166,8 @@ func suite(t *testing.T, repo Repository) {
 
 	op := domain.Operation{
 		ServiceID: s.ID, Name: "chat", UpdatedAt: s.CreatedAt,
-		Spec: domain.SchemaSpec{Method: "POST", Path: "/chat", Request: domain.RequestSchema{Body: json.RawMessage(`{"type":"object"}`)}},
+		Spec: domain.SchemaSpec{Method: "POST", Path: "/chat", Request: domain.RequestSchema{Body: json.RawMessage(`{"type":"object"}`)},
+			Tool: &domain.Tool{Description: "Sends a message.", ReadOnly: new(bool), MaxResultBytes: 1}},
 	}
 	must(repo.PutOperation(ctx, op))
 	op.Spec.Path = "/v2/chat"
@@ -233,6 +234,24 @@ func callerSuite(t *testing.T, repo Repository) {
 	}
 	if err := repo.UpdateCaller(ctx, c); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("update after delete: %v", err)
+	}
+}
+
+// Such characters have a meaning in the URI that the driver is given. Loom must
+// not end up with another file than the one it was told to use.
+func TestSQLitePathIsTakenLiterally(t *testing.T) {
+	for _, name := range []string{"a#b.db", "a?b.db", "a%62.db", "a b&c=d.db"} {
+		path := filepath.Join(t.TempDir(), name)
+		r, err := Open(t.Context(), "sqlite:"+path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

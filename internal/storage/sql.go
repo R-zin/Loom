@@ -40,7 +40,8 @@ func Open(ctx context.Context, dsn string) (Repository, error) {
 			"_pragma": {"journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(1)", "busy_timeout(5000)"},
 			"_txlock": {"immediate"},
 		}
-		s.db, err = sql.Open("sqlite", "file:"+strings.TrimPrefix(dsn, "sqlite:")+"?"+q.Encode())
+		path := strings.NewReplacer("%", "%25", "?", "%3f", "#", "%23").Replace(strings.TrimPrefix(dsn, "sqlite:"))
+		s.db, err = sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
 		s.postgres = true
 		s.db, err = sql.Open("pgx", dsn)

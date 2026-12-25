@@ -130,6 +130,9 @@ func (e *Engine) plan(ctx context.Context, tenant string, r Request, l *Labels) 
 		if v.Service.Policy.DisableInline {
 			return nil, &Error{Status: http.StatusForbidden, Code: "inline_disabled", Message: "this service only accepts registered operations"}
 		}
+		if r.Schema.Tool != nil {
+			return nil, domain.Invalid("schema.tool", "only applies to registered operations")
+		}
 		spec, l.Operation = *r.Schema, "inline"
 	default:
 		var ok bool

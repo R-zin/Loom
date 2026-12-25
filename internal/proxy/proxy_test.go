@@ -50,17 +50,27 @@ func (s *syncBuffer) Write(p []byte) (int, error) {
 }
 func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
 
-// flakyRepo can simulate a database outage.
+// flakyRepo can simulate a database outage, or one service that cannot be read.
 type flakyRepo struct {
 	storage.Repository
-	down atomic.Bool
+	down   atomic.Bool
+	broken string
 }
 
+var errDown = errors.New("database is down")
+
 func (f *flakyRepo) GetService(ctx context.Context, tenant, name string) (domain.Service, error) {
-	if f.down.Load() {
-		return domain.Service{}, errors.New("database is down")
+	if f.down.Load() || name == f.broken {
+		return domain.Service{}, errDown
 	}
 	return f.Repository.GetService(ctx, tenant, name)
+}
+
+func (f *flakyRepo) ListServices(ctx context.Context, tenant string) ([]domain.Service, error) {
+	if f.down.Load() {
+		return nil, errDown
+	}
+	return f.Repository.ListServices(ctx, tenant)
 }
 
 // newEnv registers service "api" at url with the given number of keys, whose
@@ -681,6 +691,112 @@ func TestSurvivesDatabaseOutage(t *testing.T) {
 	e.engine.catalog.gen.Add(1) // force a refresh
 	if res := e.mustRoute(get("/x")); res.Status != 200 {
 		t.Errorf("status %d", res.Status)
+	}
+}
+
+func TestToolsets(t *testing.T) {
+	e := newEnv(t, "http://127.0.0.1:1", domain.RoutePolicy{}, 1)
+	service := func(name string) {
+		t.Helper()
+		if _, err := e.reg.CreateService(t.Context(), tenant, registry.ServiceInput{Name: name, BaseURL: "http://127.0.0.1:1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func(service, name string, tool *domain.Tool) {
+		t.Helper()
+		if _, err := e.reg.PutOperation(t.Context(), tenant, service, name, domain.SchemaSpec{Method: "GET", Path: "/x", Tool: tool}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	published := &domain.Tool{Description: "d"}
+	list := func(want string, wantErr error) {
+		t.Helper()
+		sets, err := e.engine.Toolsets(t.Context(), tenant, func(name string) bool { return name != "hidden" })
+		if !errors.Is(err, wantErr) {
+			t.Errorf("err = %v, want %v", err, wantErr)
+		}
+		var got []string
+		for _, set := range sets {
+			for _, tool := range set.Tools {
+				got = append(got, tool.Name)
+			}
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("tools = %q, want %q", s, want)
+		}
+	}
+	list("", nil)
+	put("api", "b", published)
+	put("api", "a", published)
+	put("api", "internal", nil)
+	for _, name := range []string{"zoo", "hidden", "off"} {
+		service(name)
+		put(name, "x", published)
+	}
+	if _, err := e.reg.ReplaceService(t.Context(), tenant, "off", registry.ServiceInput{BaseURL: "http://127.0.0.1:1", Status: domain.StatusDisabled}); err != nil {
+		t.Fatal(err)
+	}
+	list("api__a api__b zoo__x", nil)
+
+	// Bad definitions must not cost agents the rest.
+	svc, err := e.reg.GetService(t.Context(), tenant, "zoo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tool := range map[string]*domain.Tool{"old": {}, "old.name": published} {
+		op := domain.Operation{ServiceID: svc.ID, Name: name, Spec: domain.SchemaSpec{Method: "GET", Path: "/x", Tool: tool}}
+		if err := e.repo.PutOperation(t.Context(), op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.repo.broken = "unreadable"
+	if err := e.repo.CreateService(t.Context(), domain.Service{ID: "svc_x", Tenant: tenant, Name: "unreadable", Status: domain.StatusActive}); err != nil {
+		t.Fatal(err)
+	}
+	e.engine.catalog.gen.Add(1) // these did not go through the registry
+	list("api__a api__b zoo__x", nil)
+	if logs := e.logs.String(); !strings.Contains(logs, "tool left out") || !strings.Contains(logs, "tools left out") {
+		t.Errorf("nobody is told what was left out: %s", logs)
+	}
+
+	// Through an outage, the tools that were there before stay, but those of
+	// another tenant stay out of it.
+	if _, err := e.reg.CreateService(t.Context(), "other", registry.ServiceInput{Name: "theirs", BaseURL: "http://127.0.0.1:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.engine.Service(t.Context(), "other", "theirs"); err != nil {
+		t.Fatal(err)
+	}
+	e.repo.down.Store(true)
+	e.engine.catalog.gen.Add(1)
+	list("api__a api__b zoo__x", nil)
+	if logs := e.logs.String(); !strings.Contains(logs, "stale list of services") || strings.Contains(logs, "theirs") {
+		t.Errorf("logs: %s", logs)
+	}
+
+	off := newEnv(t, "http://127.0.0.1:1", domain.RoutePolicy{}, 1)
+	if _, err := off.reg.ReplaceService(t.Context(), tenant, "api", registry.ServiceInput{BaseURL: "http://127.0.0.1:1", Status: domain.StatusDisabled}); err != nil {
+		t.Fatal(err)
+	}
+	e = off
+	list("", nil)
+
+	fresh := newEnv(t, "http://127.0.0.1:1", domain.RoutePolicy{}, 1)
+	fresh.repo.down.Store(true)
+	e = fresh
+	list("", errDown)
+	e.repo.down.Store(false)
+	e.repo.broken = "api"
+	list("", errDown)
+}
+
+func TestInlineSchemaIsNoTool(t *testing.T) {
+	e := newEnv(t, "http://127.0.0.1:1", domain.RoutePolicy{}, 1)
+	r := get("/x")
+	r.Schema.Tool = &domain.Tool{Description: "d"}
+	_, err := e.route(r)
+	if ve, ok := errors.AsType[*domain.ValidationError](err); !ok || ve.Fields[0].Field != "schema.tool" {
+		t.Errorf("err = %v", err)
 	}
 }
 

@@ -3,9 +3,11 @@ package compiler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -295,6 +297,34 @@ func TestCompileCache(t *testing.T) {
 	spec.Path = "/y"
 	if b, _ := c.Compile(spec); a == b {
 		t.Error("different descriptors must not share a compiled operation")
+	}
+
+	// What counts is the memory they take up, not the size of their source.
+	for i := range 50 {
+		spec.Path = fmt.Sprintf("/%d", i)
+		spec.Request.Query = raw(`{"properties":{"q":{"pattern":"^.{1,1000}$"}}}`)
+		if _, err := c.Compile(spec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := c.cache.Len(); n > 5 {
+		t.Errorf("%d large operations in a cache of 1 MiB", n)
+	}
+}
+
+func TestBurstCompilesOnce(t *testing.T) {
+	c, spec := New(100<<20), domain.SchemaSpec{Method: "GET", Path: "/x"}
+	spec.Request.Query = raw(`{"properties":{` + strings.Repeat(`"q":{"type":"string"},`, 500) + `"q":{}}}`)
+	got := make([]*Operation, 50)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Go(func() { got[i], _ = c.Compile(spec) })
+	}
+	wg.Wait()
+	for _, op := range got {
+		if op == nil || op != got[0] {
+			t.Fatal("not one and the same operation for all")
+		}
 	}
 }
 

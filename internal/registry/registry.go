@@ -464,6 +464,10 @@ func (r *Registry) PutOperation(ctx context.Context, tenant, service, name strin
 	if _, err := r.compiler.Compile(spec); err != nil {
 		return op, err
 	}
+	if tool, ok := domain.ToolName(service, name); spec.Tool != nil && !ok {
+		return op, domain.Invalid("tool", "cannot be named %q: model APIs take at most 64 letters, digits, dashes and underscores, "+
+			"the first being a letter, and the operation may not contain two underscores in a row", tool)
+	}
 	svc, err := r.repo.GetService(ctx, tenant, service)
 	if err != nil {
 		return op, err

@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/R-zin/Loom/internal/domain"
 	"github.com/R-zin/Loom/internal/lru"
 	"github.com/R-zin/Loom/internal/schema"
@@ -29,10 +31,11 @@ const formType = "application/x-www-form-urlencoded"
 
 // Compiler compiles descriptors and caches the results.
 type Compiler struct {
-	cache *lru.Cache[[sha256.Size]byte, *Operation]
+	cache  *lru.Cache[[sha256.Size]byte, *Operation]
+	flight singleflight.Group
 }
 
-// New returns a Compiler that keeps descriptors worth up to cacheBytes of JSON.
+// New returns a Compiler whose cache takes up roughly cacheBytes of memory.
 func New(cacheBytes int64) *Compiler {
 	return &Compiler{cache: lru.New[[sha256.Size]byte, *Operation](cacheBytes)}
 }
@@ -49,6 +52,8 @@ type Operation struct {
 
 	responseSchema *schema.Validator
 	projection     map[string]schema.Pointer
+
+	tool *Tool
 }
 
 // Params are the client's inputs. Path, Query and Headers are JSON objects.
@@ -69,13 +74,36 @@ func (c *Compiler) Compile(spec domain.SchemaSpec) (*Operation, error) {
 	if op, ok := c.cache.Get(id); ok {
 		return op, nil
 	}
-	op, err := compile(spec)
+	// However many calls come in at once, an operation is compiled only once.
+	v, err, _ := c.flight.Do(string(id[:]), func() (any, error) {
+		if op, ok := c.cache.Get(id); ok {
+			return op, nil
+		}
+		op, err := compile(spec)
+		if err != nil {
+			return nil, err
+		}
+		c.cache.Add(id, op, int64(len(enc)+op.size()))
+		return op, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	// Compiled schemas take several times the space of their source.
-	c.cache.Add(id, op, int64(len(enc))+1024)
-	return op, nil
+	return v.(*Operation), nil
+}
+
+// size estimates how much memory an operation takes up.
+func (o *Operation) size() int {
+	n := 1024
+	for _, s := range []*schema.Validator{o.pathSchema, o.querySchema, o.headerSchema, o.bodySchema, o.responseSchema} {
+		if s != nil {
+			n += s.Size()
+		}
+	}
+	if o.tool != nil {
+		n += len(o.tool.Input) + len(o.tool.Output)
+	}
+	return n
 }
 
 func compile(spec domain.SchemaSpec) (*Operation, error) {
@@ -140,11 +168,20 @@ func compile(spec domain.SchemaSpec) (*Operation, error) {
 			}
 		}
 	}
+	if spec.Tool != nil {
+		checkTool(spec, fail)
+		if len(bad) == 0 {
+			op.tool = newTool(op, spec, fail)
+		}
+	}
 	if len(bad) > 0 {
 		return nil, &domain.ValidationError{Fields: bad}
 	}
 	return op, nil
 }
+
+// Tool is what agents see of the operation, or nil if it is not published.
+func (o *Operation) Tool() *Tool { return o.tool }
 
 // Timeout is the descriptor's own limit, or zero.
 func (o *Operation) Timeout() time.Duration { return o.timeout }
