@@ -221,12 +221,16 @@ test('a lost connection is shown until it is back', async (t) => {
 
 test('every page fits a small screen', async (t) => {
   await add('small');
+  await server.call('small', 'PUT', '/admin/v1/services/acme/operations/described', {
+    method: 'GET', path: '/v1/items/1', tool: { description: 'A long line '.repeat(20) },
+  });
   await server.call('small', 'POST', '/admin/v1/callers', { name: 'a-caller-with-quite-a-long-name', role: 'viewer', expires_at: '2098-03-01T00:00:00Z' });
   const page = await signIn(t, 'small');
   for (const [hash, first] of [['#/', 'acme'], ['#/services/acme', 'key-1'], ['#/callers', 'a-caller-with-quite-a-long-name']]) {
     await page.goto(server.console + hash);
     await page.locator('main .name', { hasText: first }).waitFor();
     for (const toggle of await page.locator('main button.name').all()) await toggle.click();
+    for (const more of await page.getByText('Definition').all()) await more.click();
     for (const width of [320, 768, 821, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       assert.deepEqual(await tooWide(page), [], `${hash} at ${width} pixels`);
