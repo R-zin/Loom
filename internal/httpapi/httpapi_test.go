@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/R-zin/Loom/internal/compiler"
 	"github.com/R-zin/Loom/internal/domain"
 	"github.com/R-zin/Loom/internal/redact"
 	"github.com/R-zin/Loom/internal/registry"
@@ -42,7 +43,7 @@ func newHarness(t *testing.T, dsn, masterKeys string) *harness {
 	t.Cleanup(func() { _ = repo.Close() })
 	logs := &bytes.Buffer{}
 	log := slog.New(redact.NewHandler(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	reg := registry.New(repo, vault.New(kr))
+	reg := registry.New(repo, vault.New(kr), compiler.New(1<<20))
 	srv, err := New(reg, log, secret.New(adminToken))
 	if err != nil {
 		t.Fatal(err)
@@ -199,6 +200,33 @@ func TestAdminValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOperations(t *testing.T) {
+	h := newHarness(t, "memory", "a:"+vault.GenerateKey())
+	h.admin("POST", "/admin/v1/services", `{"name":"acme","base_url":"https://api.acme.test"}`, 201, nil)
+	const op = "/admin/v1/services/acme/operations/get-user"
+	h.admin("PUT", op, `{"method":"GET","path":"/users/{id}","request":{"path":{"properties":{"id":{"type":"integer"}}}},"timeout":"5s"}`, 200, nil)
+	var got domain.Operation
+	h.admin("GET", op, "", 200, &got)
+	if got.Name != "get-user" || got.Spec.Path != "/users/{id}" || got.Spec.Timeout.D().Seconds() != 5 {
+		t.Fatalf("operation = %+v", got)
+	}
+	for body, want := range map[string]string{
+		`{"method":"GET","path":"/a/../b"}`:                                                       `"field":"path"`,
+		`{"method":"POST","path":"/a","request":{"body":{"type":"strnig"}}}`:                      `"field":"request.body"`,
+		`{"method":"POST","path":"/a","request":{"body":{"$ref":"file:///etc/passwd"}}}`:          `"field":"request.body"`,
+		`{"method":"GET","path":"/a","response":{"projection":{"x":"no-slash"}},"timeout":"-1s"}`: `"field":"timeout"`,
+	} {
+		if out := h.admin("PUT", op, body, 422, nil); !strings.Contains(out, want) {
+			t.Errorf("%s: %s", body, out)
+		}
+	}
+	if out := h.admin("GET", "/admin/v1/services/acme/operations", "", 200, nil); !strings.Contains(out, "get-user") {
+		t.Error(out)
+	}
+	h.admin("DELETE", op, "", 204, nil)
+	h.admin("GET", op, "", 404, nil)
 }
 
 func TestRewrapMovesEveryKey(t *testing.T) {

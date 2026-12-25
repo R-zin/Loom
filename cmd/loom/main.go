@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/R-zin/Loom/internal/compiler"
 	"github.com/R-zin/Loom/internal/config"
 	"github.com/R-zin/Loom/internal/httpapi"
 	"github.com/R-zin/Loom/internal/redact"
@@ -20,6 +21,9 @@ import (
 	"github.com/R-zin/Loom/internal/storage"
 	"github.com/R-zin/Loom/internal/vault"
 )
+
+// compilerCacheBytes bounds the source size of cached operation descriptors.
+const compilerCacheBytes = 16 << 20
 
 func main() {
 	if len(os.Args) > 1 {
@@ -57,7 +61,7 @@ func run(ctx context.Context) error {
 	}
 	defer func() { _ = repo.Close() }()
 
-	api, err := httpapi.New(registry.New(repo, vault.New(keyring)), log, cfg.AdminToken)
+	api, err := httpapi.New(registry.New(repo, vault.New(keyring), compiler.New(compilerCacheBytes)), log, cfg.AdminToken)
 	if err != nil {
 		return err
 	}

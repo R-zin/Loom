@@ -14,11 +14,18 @@ type Memory struct {
 	mu       sync.RWMutex
 	services map[string]domain.Service
 	keys     map[string]domain.KeyCredential
+	ops      map[opKey]domain.Operation
 }
+
+type opKey struct{ serviceID, name string }
 
 // NewMemory returns an empty in-memory repository.
 func NewMemory() *Memory {
-	return &Memory{services: map[string]domain.Service{}, keys: map[string]domain.KeyCredential{}}
+	return &Memory{
+		services: map[string]domain.Service{},
+		keys:     map[string]domain.KeyCredential{},
+		ops:      map[opKey]domain.Operation{},
+	}
 }
 
 func (m *Memory) findService(tenant, name string) (domain.Service, bool) {
@@ -96,6 +103,11 @@ func (m *Memory) DeleteService(_ context.Context, id string) error {
 	for kid, k := range m.keys {
 		if k.ServiceID == id {
 			delete(m.keys, kid)
+		}
+	}
+	for ok := range m.ops {
+		if ok.serviceID == id {
+			delete(m.ops, ok)
 		}
 	}
 	return nil
@@ -187,6 +199,56 @@ func (m *Memory) DeleteKey(_ context.Context, serviceID, id string) error {
 		return domain.ErrNotFound
 	}
 	delete(m.keys, id)
+	return nil
+}
+
+// PutOperation implements Repository.
+func (m *Memory) PutOperation(_ context.Context, op domain.Operation) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.services[op.ServiceID]; !ok {
+		return domain.ErrNotFound
+	}
+	op.Spec = op.Spec.Clone()
+	m.ops[opKey{op.ServiceID, op.Name}] = op
+	return nil
+}
+
+// GetOperation implements Repository.
+func (m *Memory) GetOperation(_ context.Context, serviceID, name string) (domain.Operation, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	op, ok := m.ops[opKey{serviceID, name}]
+	if !ok {
+		return domain.Operation{}, domain.ErrNotFound
+	}
+	op.Spec = op.Spec.Clone()
+	return op, nil
+}
+
+// ListOperations implements Repository.
+func (m *Memory) ListOperations(_ context.Context, serviceID string) ([]domain.Operation, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []domain.Operation{}
+	for k, op := range m.ops {
+		if k.serviceID == serviceID {
+			op.Spec = op.Spec.Clone()
+			out = append(out, op)
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.Operation) int { return cmp.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// DeleteOperation implements Repository.
+func (m *Memory) DeleteOperation(_ context.Context, serviceID, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.ops[opKey{serviceID, name}]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(m.ops, opKey{serviceID, name})
 	return nil
 }
 

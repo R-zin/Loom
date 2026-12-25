@@ -197,6 +197,9 @@ type RequestSchema struct {
 	Query   json.RawMessage `json:"query,omitempty"`
 	Headers json.RawMessage `json:"headers,omitempty"`
 	Body    json.RawMessage `json:"body,omitempty"`
+	// ContentType says how the JSON body is encoded upstream: a JSON media type
+	// (the default is application/json) or application/x-www-form-urlencoded.
+	ContentType string `json:"content_type,omitempty"`
 }
 
 // ResponseSpec optionally checks and reshapes a successful JSON response.
@@ -216,6 +219,14 @@ type SchemaSpec struct {
 	Timeout  Duration      `json:"timeout,omitempty"`
 	// Idempotent overrides the method-based guess of whether a retry is safe.
 	Idempotent *bool `json:"idempotent,omitempty"`
+}
+
+// Operation is a SchemaSpec registered under a name within a service.
+type Operation struct {
+	ServiceID string     `json:"-"`
+	Name      string     `json:"name"`
+	Spec      SchemaSpec `json:"spec"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 // Attempt records one upstream try.

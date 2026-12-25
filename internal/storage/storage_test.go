@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -162,11 +163,33 @@ func suite(t *testing.T, repo Repository) {
 		t.Fatalf("%d concurrent updates succeeded, want 1", wins)
 	}
 
+	op := domain.Operation{
+		ServiceID: s.ID, Name: "chat", UpdatedAt: s.CreatedAt,
+		Spec: domain.SchemaSpec{Method: "POST", Path: "/chat", Request: domain.RequestSchema{Body: json.RawMessage(`{"type":"object"}`)}},
+	}
+	must(repo.PutOperation(ctx, op))
+	op.Spec.Path = "/v2/chat"
+	must(repo.PutOperation(ctx, op)) // replaces
+	gotOp, err := repo.GetOperation(ctx, s.ID, "chat")
+	must(err)
+	same(gotOp, op)
+	must(repo.PutOperation(ctx, domain.Operation{ServiceID: s.ID, Name: "a"}))
+	ops, err := repo.ListOperations(ctx, s.ID)
+	must(err)
+	if len(ops) != 2 || ops[0].Name != "a" || ops[1].Name != "chat" {
+		t.Fatalf("operations = %+v", ops)
+	}
+	must(repo.DeleteOperation(ctx, s.ID, "a"))
+	want(repo.DeleteOperation(ctx, s.ID, "a"), domain.ErrNotFound)
+	want(repo.PutOperation(ctx, domain.Operation{ServiceID: "svc_ghost", Name: "a"}), domain.ErrNotFound)
+
 	must(repo.DeleteKey(ctx, s.ID, k2.ID))
 	want(repo.DeleteKey(ctx, s.ID, k2.ID), domain.ErrNotFound)
 	must(repo.DeleteService(ctx, s.ID))
 	want(repo.DeleteService(ctx, s.ID), domain.ErrNotFound)
 	_, err = repo.GetKey(ctx, s.ID, k.ID) // cascaded
+	want(err, domain.ErrNotFound)
+	_, err = repo.GetOperation(ctx, s.ID, "chat")
 	want(err, domain.ErrNotFound)
 }
 
