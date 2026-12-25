@@ -30,7 +30,7 @@
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+html { scroll-behavior: smooth; scrollbar-color: var(--deep) var(--haze); -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   overflow-x: clip;
@@ -85,7 +85,8 @@ canvas { display: block; }
 .nav nav a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 
 .hero {
-  --left: clamp(248px, 25vw, 400px);
+  /* The words of a key take up to 180px, and the way from its ring to the cloth 80px. */
+  --left: clamp(var(--gutter) + 264px, 25vw, 400px);
   --height: clamp(330px, 100svh - 356px, 600px);
   --row: clamp(74px, 10.2svh, 92px);
   position: relative;
@@ -157,7 +158,7 @@ main > section:not(.hero) { padding-block: var(--gap); }
 .row { position: relative; display: flex; justify-content: space-between; padding: 8px var(--gutter) 30px; }
 .row b { font-size: 1.1875rem; }
 .row .state { font-variant-numeric: tabular-nums; }
-.row canvas { position: absolute; left: 0; bottom: -20px; width: 100%; height: 44px; pointer-events: none; }
+.row canvas { position: absolute; left: 0; bottom: -20px; width: 100%; height: 56px; pointer-events: none; }
 .tip { position: absolute; z-index: 2; top: calc(100% + 10px); transform: translateX(-50%); padding: 4px 10px; border-radius: 6px; background: var(--night); color: var(--paper); font-size: .9375rem; white-space: nowrap; pointer-events: none; }
 .axis { display: flex; justify-content: space-between; padding: 10px var(--gutter) 0; color: var(--spruce); font-size: 1rem; }
 
@@ -199,7 +200,7 @@ main > section:not(.hero) { padding-block: var(--gap); }
 
 /* Commands */
 .command { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 12px; padding: 6px 6px 6px 18px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 10%, transparent); }
-.command code { padding: 9px 0; overflow-x: auto; white-space: nowrap; scrollbar-width: thin; }
+.command code { padding: 9px 0; overflow-x: auto; white-space: nowrap; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--paper) 45%, transparent) transparent; }
 .command button { flex: none; min-width: 5.4rem; min-height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--paper) 14%, transparent); font-weight: 600; font-size: 1rem; cursor: pointer; }
 .command button:hover { background: color-mix(in srgb, var(--paper) 26%, transparent); }
 

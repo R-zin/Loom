@@ -109,12 +109,20 @@ export function fray(c, thread, i, j) {
 }
 
 // pluck lets the hand carry the points of a level thread along while it is
-// close to where the thread belongs. Moving on lets go of it.
+// close to where the thread belongs. Moving on lets go of it. A quick hand may
+// be past the thread within a step, and then pulls it as far as it reaches. It
+// grips more of a long thread, which would hardly move otherwise.
 export function pluck(thread, hand, y, reach = 13) {
-  if (!hand || Math.abs(hand.y - y) > reach) return;
+  if (!hand) return;
+  const now = hand.y - y;
+  const before = now - hand.dy;
+  if (Math.min(now, before) > reach || Math.max(now, before) < -reach) return;
+  const goal = y + Math.min(Math.max(now, -reach), reach);
+  const grip = Math.abs(now) > reach ? 0.8 : 0.35;
+  const wide = Math.max(70, Math.abs(thread.tail.x - thread.head.x) * 0.15);
   for (let i = 1; i < thread.count - 1; i++) {
-    const near = 1 - Math.abs(thread.x[i] - hand.x) / 70;
-    if (near > 0) thread.y[i] += (hand.y - thread.y[i]) * near * near * 0.35;
+    const near = 1 - Math.abs(thread.x[i] - hand.x) / wide;
+    if (near > 0) thread.y[i] += (goal - thread.y[i]) * near * near * grip;
   }
 }
 

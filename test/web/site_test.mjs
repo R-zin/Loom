@@ -89,6 +89,21 @@ test('the page fits every screen', async (t) => {
   }
 });
 
+test('the words of a key keep clear of its thread', async (t) => {
+  const page = await open(t, site);
+  for (const width of [821, 1024, 1200, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const room = await page.evaluate(() => {
+      const state = document.querySelector('.key .state');
+      state.textContent = 'Rate limited, back in 5 s'; // the longest there is
+      const words = document.createRange();
+      words.selectNodeContents(state);
+      return document.querySelector('.hero .cloth').getBoundingClientRect().left - words.getBoundingClientRect().right;
+    });
+    assert.ok(room >= 80, `${room} pixels at ${width}`);
+  }
+});
+
 test('nothing moves by itself for those who asked for that', async (t) => {
   const page = await open(t, site, { reducedMotion: 'reduce' });
   await page.locator('.hero .cloth.woven, .hero .cloth.plain').waitFor();
@@ -99,6 +114,76 @@ test('nothing moves by itself for those who asked for that', async (t) => {
     await page.waitForTimeout(400);
     assert.equal(await picture(page, drawing), before, drawing);
   }
+});
+
+test('a quick swipe plucks a thread', async (t) => {
+  // Limits only hit key-3 this way, so that the thread of key-1 stays taut.
+  const page = await open(t, site, { prepare: () => { Math.random = () => 0.9; } });
+  await page.locator('.hero .cloth.woven').waitFor();
+  const key = await page.getByRole('button', { name: 'Cut the thread of key-1' }).boundingBox();
+  const level = key.y + key.height - 4;
+  // swing watches the thread for a while and tells how far it was from its level.
+  const swing = () => page.evaluate(({ level, x }) => new Promise((done) => {
+    const canvas = document.querySelector('.threads');
+    const top = Math.round(level - canvas.getBoundingClientRect().top) - 30;
+    const until = performance.now() + 300;
+    let most = 0;
+    const look = () => {
+      const column = canvas.getContext('2d').getImageData(x, top, 1, 60).data;
+      const ink = Array.from({ length: 60 }, (_, i) => i).filter((i) => column[4 * i + 3] > 127);
+      if (ink.length) most = Math.max(most, Math.abs((ink[0] + ink.at(-1)) / 2 - 30));
+      if (performance.now() < until) requestAnimationFrame(look);
+      else done(most);
+    };
+    look();
+  }), { level, x: 150 });
+
+  assert.ok(await swing() < 4, 'the thread is at rest');
+  await page.mouse.move(150, level - 70);
+  for (const y of [level + 50, level - 70]) {
+    const swung = swing();
+    await page.mouse.move(150, y);
+    const far = await swung;
+    assert.ok(far > 7, `the thread swung ${far} pixels`);
+  }
+});
+
+const hurdles = {
+  'without WebGL': () => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return kind === 'webgl2' ? null : get.call(this, kind, ...rest); };
+  },
+  'where a canvas cannot be read': () => {
+    OffscreenCanvasRenderingContext2D.prototype.getImageData = (x, y, w, h) => new ImageData(new Uint8ClampedArray(w * h * 4).fill(255), w, h);
+  },
+};
+for (const [where, prepare] of Object.entries(hurdles)) {
+  test(`the headline is there ${where}`, async (t) => {
+    const page = await open(t, site, { prepare });
+    await page.locator('.hero .cloth.plain').waitFor();
+    const [color, ground] = await page.getByRole('heading', { level: 1 }).evaluate((title) => {
+      const style = getComputedStyle(title);
+      return [style.color, style.backgroundColor];
+    });
+    assert.deepEqual([color, ground], ['rgb(253, 253, 253)', 'rgb(4, 116, 196)']);
+    const cut = page.getByRole('button', { name: 'Cut the thread of key-1' });
+    await cut.click();
+    await cut.filter({ hasText: 'Failing' }).waitFor();
+  });
+}
+
+test('a little noise in what a canvas returns does not stop the cloth', async (t) => {
+  const page = await open(t, site, {
+    prepare: () => {
+      const get = OffscreenCanvasRenderingContext2D.prototype.getImageData;
+      OffscreenCanvasRenderingContext2D.prototype.getImageData = function (...area) {
+        const picture = get.apply(this, area);
+        for (let i = 0; i < picture.data.length; i += 3) picture.data[i] ^= 1;
+        return picture;
+      };
+    },
+  });
+  await page.locator('.hero .cloth.woven').waitFor();
 });
 
 test('an address that does not exist leads back to the page', async (t) => {

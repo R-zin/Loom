@@ -94,8 +94,9 @@ export async function loom() {
 
 // open gives a test a page of its own. An error in the page, something that its
 // policy forbids, or a request to another host fails the test, except for what
-// the test expects to see on the browser's console.
-export async function open(t, url, { expect = /^$/, session = {}, ...options } = {}) {
+// the test expects to see on the browser's console. prepare is a function that
+// runs in the page before its own scripts.
+export async function open(t, url, { expect = /^$/, session = {}, prepare = () => {}, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
@@ -110,15 +111,17 @@ export async function open(t, url, { expect = /^$/, session = {}, ...options } =
   await page.addInitScript((values) => {
     for (const [name, value] of Object.entries(values)) sessionStorage.setItem(name, value);
   }, session);
+  await page.addInitScript(prepare);
   await page.goto(url);
   return page;
 }
 
-// tooWide lists what sticks out of the page on the right.
+// tooWide lists what sticks out of the page on the right. A drawing may, as its
+// box cuts it off, and so may the lines of a text that scrolls.
 export const tooWide = (page) => page.evaluate(() => {
   const out = [...document.body.querySelectorAll('*')].filter((e) => {
     const box = e.getBoundingClientRect();
-    return box.width > 0 && box.height > 0 && box.right > document.documentElement.clientWidth + 1 && !e.closest('svg, pre, .sr');
+    return box.width > 0 && box.height > 0 && box.right > document.documentElement.clientWidth + 1 && !e.closest('svg, .sr') && !e.parentElement.closest('pre');
   });
   return out.map((e) => `${e.tagName} ${e.className}: ${e.textContent.trim().slice(0, 40)}`);
 });

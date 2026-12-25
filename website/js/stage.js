@@ -8,26 +8,33 @@ export const still = () => quiet.matches;
 
 const stages = new Set();
 const moving = new Set();
-const hand = { x: -1e4, y: -1e4, dx: 0, dy: 0, moved: false };
+const nowhere = { x: -1e4, y: -1e4, dx: 0, dy: 0 };
+const hand = { ...nowhere };
 let before = 0;
+let due = 0; // the steps to make, and the part of one that is left over
 let frame = 0;
 
 addEventListener('pointermove', (e) => {
-  if (hand.moved || hand.x > -1e4) {
+  if (hand.x > -1e4) {
     hand.dx += e.clientX - hand.x;
     hand.dy += e.clientY - hand.y;
   }
-  Object.assign(hand, { x: e.clientX, y: e.clientY, moved: true });
+  Object.assign(hand, { x: e.clientX, y: e.clientY });
 }, { passive: true });
-for (const gone of ['pointercancel', 'blur']) addEventListener(gone, () => Object.assign(hand, { x: -1e4, y: -1e4, dx: 0, dy: 0 }));
-document.documentElement.addEventListener('pointerleave', () => Object.assign(hand, { x: -1e4, y: -1e4, dx: 0, dy: 0 }));
+const leave = () => Object.assign(hand, nowhere);
+for (const gone of ['pointercancel', 'blur']) addEventListener(gone, leave);
+document.documentElement.addEventListener('pointerleave', leave);
 quiet.addEventListener('change', () => stages.forEach((s) => s.change()));
 
 function run(now) {
-  const passed = Math.min(now - before, 60) / 1000;
+  due += (Math.min(now - before, 60) / 1000) * STEPS;
   before = now;
-  for (const s of moving) s.move(passed);
-  Object.assign(hand, { dx: 0, dy: 0, moved: false });
+  const steps = Math.floor(due);
+  if (steps > 0) {
+    due -= steps;
+    for (const s of moving) s.move(steps);
+    Object.assign(hand, { dx: 0, dy: 0 });
+  }
   frame = moving.size ? requestAnimationFrame(run) : 0;
 }
 
@@ -40,7 +47,7 @@ export class Stage {
   // by one step; hand is the pointer relative to the canvas and what it moved.
   // draw(context) paints them; it is skipped while tick returns false.
   constructor(canvas, { layout, tick, draw, density = 2, flat = true }) {
-    Object.assign(this, { canvas, tick, draw, arrange: layout, density, due: 0, visible: false, ready: false });
+    Object.assign(this, { canvas, tick, draw, arrange: layout, density, visible: false, ready: false });
     this.context = flat && canvas.getContext('2d');
     canvas.stage = this;
     stages.add(this);
@@ -73,25 +80,26 @@ export class Stage {
     if (visible && !still()) moving.add(this);
     else moving.delete(this);
     if (moving.size && !frame) {
+      Object.assign(hand, { dx: 0, dy: 0 });
       before = performance.now();
       frame = requestAnimationFrame(run);
     }
   }
 
-  move(passed) {
+  move(steps) {
     if (!this.ready) return;
     if (still()) {
       moving.delete(this);
       return;
     }
     const box = this.canvas.getBoundingClientRect();
-    this.due += passed * STEPS;
-    const steps = Math.floor(this.due);
-    if (!steps) return;
-    this.due -= steps;
-    const near = { x: hand.x - box.left, y: hand.y - box.top, dx: hand.dx / steps, dy: hand.dy / steps };
+    const near = { dx: hand.dx / steps, dy: hand.dy / steps };
     let alive = false;
-    for (let i = 0; i < steps; i++) alive = this.tick(near) !== false || alive;
+    for (let left = steps - 1; left >= 0; left--) {
+      near.x = hand.x - box.left - near.dx * left;
+      near.y = hand.y - box.top - near.dy * left;
+      alive = this.tick(near) !== false || alive;
+    }
     if (alive) this.paint();
   }
 

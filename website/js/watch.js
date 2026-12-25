@@ -24,7 +24,7 @@ export class Watch {
       const x = (time) => (line.width - gutter) * (1 - (Date.now() - time) / PAST);
       const stage = new Stage(canvas, {
         layout: (width) => {
-          line.place(width, 12);
+          line.place(width, 24);
           gutter = parseFloat(getComputedStyle(row).paddingRight);
         },
         tick: (hand) => {

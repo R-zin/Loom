@@ -145,7 +145,7 @@ export class Hero {
     this.leads.forEach((lead, i) => {
       const y = this.buttons[i].getBoundingClientRect().bottom - origin.top - 4;
       if (this.narrow) lead.place({ x: width + 4, y }, { x: 20 - 6 * i, y });
-      else lead.place({ x: -4, y }, { x: this.edge.x - 96, y });
+      else lead.place({ x: -4, y }, { x: this.edge.x - 80, y });
     });
     for (const lead of this.leads) lead.sewn.y = lead.sewn.goal = this.height();
   }

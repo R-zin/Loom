@@ -69,11 +69,22 @@ void main() {
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
+// Browsers that protect their visitors against tracking may return something else
+// than what was drawn. A little noise does no harm, but without the picture the
+// letters cannot be found.
+function readable() {
+  const c = new OffscreenCanvas(16, 16).getContext('2d');
+  c.fillRect(0, 0, 8, 16);
+  const { data } = c.getImageData(0, 0, 16, 16);
+  for (let i = 0; i < 256; i++) if (data[4 * i + 3] > 127 !== i % 16 < 8) return false;
+  return true;
+}
+
 export class Cloth {
   // write(context, width, height) draws the letters, in CSS pixels.
   constructor(canvas, { yarns, write, warp = palette.paper, light = palette.paper, shade = palette.night }) {
     const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'low-power' });
-    if (!gl) throw new Error('This browser has no WebGL 2');
+    if (!gl || !readable()) throw new Error('This browser cannot weave');
     const program = gl.createProgram();
     for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
       const shader = gl.createShader(type);
