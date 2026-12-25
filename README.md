@@ -458,3 +458,9 @@ against `internal/mockupstream`, an API that limits each key and records every r
 
 As a reference point, the benchmarks above handle about 20,000 requests or 10,000 tool calls per second on
 4 cores at 2.3 GHz, with the client, Loom and the fake upstream sharing the machine.
+
+`website/` is the launch page: plain HTML, CSS and JavaScript without a build step. To see it, run
+`python3 -m http.server -d website 8000`. Its animations follow a model of the key pool in `website/js/pool.js`, so
+change that when the default policy changes. To publish it, import this repository on
+[Vercel](https://vercel.com/new) and keep the settings it proposes: `vercel.json` says that only `website/` is
+deployed.

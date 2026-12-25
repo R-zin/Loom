@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loom: one key fails, nobody notices</title>
+<meta name="description" content="Loom is a proxy you run between your apps and the APIs they call. It spreads requests over a pool of keys, and when one hits its limit or breaks, the next takes over.">
+<meta name="theme-color" content="#a8c4ec">
+<meta property="og:type" content="website">
+<meta property="og:title" content="One key fails. Nobody notices.">
+<meta property="og:description" content="Loom spreads API requests over a pool of keys. When one hits its limit or breaks, the next takes over.">
+<meta property="og:image" content="https://raw.githubusercontent.com/R-zin/Loom/main/website/preview.png">
+<meta property="og:image:alt" content="The words One key fails, nobody notices, woven into blue cloth. One of the three threads that feed it is cut, the other two go on.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/cases.js">
+<link rel="modulepreload" href="js/cloth.js">
+<link rel="modulepreload" href="js/copy.js">
+<link rel="modulepreload" href="js/edge.js">
+<link rel="modulepreload" href="js/foot.js">
+<link rel="modulepreload" href="js/fringe.js">
+<link rel="modulepreload" href="js/hero.js">
+<link rel="modulepreload" href="js/line.js">
+<link rel="modulepreload" href="js/pool.js">
+<link rel="modulepreload" href="js/punch.js">
+<link rel="modulepreload" href="js/rings.js">
+<link rel="modulepreload" href="js/stage.js">
+<link rel="modulepreload" href="js/thread.js">
+<link rel="modulepreload" href="js/traffic.js">
+<link rel="modulepreload" href="js/watch.js">
+<link rel="modulepreload" href="js/weaving.js">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#top">Skip to the content</a>
+<header class="nav">
+  <a class="mark" href="#top" aria-label="Loom"><svg viewBox="0 -800 2091 815" fill="currentColor" aria-hidden="true"><path d="M50 0Q24 -30 12 -70Q0 -109 0 -179V-800H142V-195Q142 -117 159 -76Q176 -34 203 -6V0ZM673 -13A315 315 0 1 1 814 -141A169 169 0 0 1 726 -215A203 203 0 1 0 585 -102A349 349 0 0 0 673 -13ZM741 -587A315 315 0 1 1 600 -459A169 169 0 0 1 688 -385A203 203 0 1 0 829 -498A349 349 0 0 0 741 -587ZM1235 0V-600H1365V-510H1389Q1405 -556 1443 -585Q1480 -615 1547 -615Q1610 -615 1652 -587Q1693 -559 1714 -510H1738Q1755 -557 1795 -586Q1834 -615 1900 -615Q1998 -615 2044 -551Q2091 -488 2091 -382V0H1949V-357Q1949 -424 1927 -461Q1906 -498 1857 -498Q1797 -498 1766 -448Q1734 -397 1734 -324V0H1592V-357Q1592 -424 1570 -461Q1548 -498 1500 -498Q1441 -498 1409 -448Q1377 -397 1377 -324V0Z"/></svg></a>
+  <nav aria-label="This page">
+    <a href="#console">Console</a>
+    <a href="#schemas">Schemas</a>
+    <a href="#agents">Agents</a>
+    <a href="https://github.com/R-zin/Loom">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="cloth">
+    <h1>One key fails. <span>Nobody notices.</span></h1>
+    <canvas aria-hidden="true"></canvas>
+  </div>
+  <canvas class="fringe" aria-hidden="true"></canvas>
+  <div class="keys" role="group" aria-label="Three keys of one API">
+    <button type="button" class="key"><span class="sr">Cut the thread of </span><b>key-1</b> <span class="state">Ready</span></button>
+    <button type="button" class="key"><span class="sr">Cut the thread of </span><b>key-2</b> <span class="state">Ready</span></button>
+    <button type="button" class="key"><span class="sr">Cut the thread of </span><b>key-3</b> <span class="state">Ready</span></button>
+  </div>
+  <p class="story">Each row of the cloth is a request, in the color of the key that carried it. <strong>Cut a thread.</strong></p>
+  <canvas class="threads" aria-hidden="true"></canvas>
+  <div class="lead">
+    <p>Loom is a proxy you run between your apps and the APIs they call. It spreads requests over a pool of keys. When one hits its limit or breaks, the next takes over before anyone sees an error.</p>
+    <p class="actions"><a class="button" href="#run">Run it locally</a> <a href="https://github.com/R-zin/Loom">Read the source</a></p>
+  </div>
+</section>
+
+<section class="watch" id="console">
+  <div class="words">
+    <h2 data-seen="The console saw that">See what every key goes through</h2>
+    <p>Loom comes with a console. Each key is a thread: taut while it carries requests, slack while it rests, cut while it fails. The last two minutes stay in view.</p>
+  </div>
+  <div class="pool" role="img" aria-label="The console, showing the three keys from the top of this page">
+    <div class="row"><b>key-1</b><span class="state">Ready</span><canvas></canvas><span class="tip" hidden></span></div>
+    <div class="row"><b>key-2</b><span class="state">Ready</span><canvas></canvas><span class="tip" hidden></span></div>
+    <div class="row"><b>key-3</b><span class="state">Ready</span><canvas></canvas><span class="tip" hidden></span></div>
+    <p class="axis"><span>2 minutes ago</span><span>now</span></p>
+  </div>
+</section>
+
+<section class="schema" id="schemas">
+  <div class="words">
+    <h2>A bad request stops here</h2>
+    <p>Describe an operation once, with JSON Schema. Loom checks every call against it, and what the provider would refuse never uses up a request. <strong>Change a value.</strong></p>
+  </div>
+  <div class="punch">
+    <div class="call">
+      <p>{</p>
+      <p>  "model": <button type="button" class="value" data-good="&quot;small&quot;" data-bad="&quot;huge&quot;" data-field="body/model" data-says="value must be one of 'small', 'large'">"small"</button>,</p>
+      <p>  "prompt": <button type="button" class="value" data-good="&quot;Hello&quot;" data-bad="&quot;&quot;" data-field="body/prompt" data-says="minLength: got 0, want 1">"Hello"</button>,</p>
+      <p>  "max_tokens": <button type="button" class="value" data-good="200" data-bad="&quot;lots&quot;" data-field="body/max_tokens" data-says="got string, want integer">200</button>,</p>
+      <p>  <button type="button" class="value" data-good="&quot;temperature&quot;" data-bad="&quot;temprature&quot;" data-field="body" data-says="additional properties 'temprature' not allowed">"temperature"</button>: 0.5</p>
+      <p>}</p>
+    </div>
+    <canvas aria-hidden="true"></canvas>
+    <div class="answer" role="status">
+      <b>Sent to the provider</b>
+      <ul><li>POST /v1/messages</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="cases" id="failures">
+  <div class="words">
+    <h2>What Loom does when</h2>
+    <p>Each line is a request on its way through three keys. Select one to play it again.</p>
+  </div>
+  <div class="case">
+    <h3><button type="button">a key hits its limit</button></h3>
+    <p>The request moves to the next key at once. The limited key rests for as long as the provider asks, and your app never sees the 429.</p>
+    <canvas aria-hidden="true"></canvas>
+  </div>
+  <div class="case">
+    <h3><button type="button">a key is refused</button></h3>
+    <p>The request moves to the next key. After three refusals in a row, Loom leaves the key alone for five minutes.</p>
+    <canvas aria-hidden="true"></canvas>
+  </div>
+  <div class="case">
+    <h3><button type="button">the provider breaks</button></h3>
+    <p>Loom tries up to three times, each time with another key. A POST is only repeated if you say that it may be.</p>
+    <canvas aria-hidden="true"></canvas>
+  </div>
+  <div class="case">
+    <h3><button type="button">an answer takes too long</button></h3>
+    <p>Set a delay, and Loom sends the same request with a second key once it has passed. The first answer wins.</p>
+    <canvas aria-hidden="true"></canvas>
+  </div>
+  <div class="case">
+    <h3><button type="button">no key is left</button></h3>
+    <p>Loom answers for the provider, says when to try again, and lets nothing through until the first key is back.</p>
+    <canvas aria-hidden="true"></canvas>
+  </div>
+</section>
+
+<section class="agents" id="agents">
+  <div class="words">
+    <h2>Agents get tools, not keys</h2>
+    <p>Every operation you publish is also a tool that AI agents can call over MCP. An agent signs in with a token of its own, sees the services you allow, and never sees a key.</p>
+  </div>
+  <div class="rings">
+    <canvas aria-hidden="true"></canvas>
+    <ul>
+      <li><button type="button"><span class="sr">Call </span><code>translate__text</code> <code>{"to": "fr", "text": "Hello"}</code></button> <span class="sent"><span class="sr">becomes </span><code>POST /translate</code> <b>key-2</b></span></li>
+      <li><button type="button"><span class="sr">Call </span><code>weather__forecast</code> <code>{"city": "Oslo"}</code></button> <span class="sent"><span class="sr">becomes </span><code>GET /v2/forecast?city=Oslo</code> <b>key-1</b></span></li>
+      <li><button type="button"><span class="sr">Call </span><code>acme__get-item</code> <code>{"id": 7}</code></button> <span class="sent"><span class="sr">becomes </span><code>GET /v1/items/7</code> <b>key-3</b></span></li>
+    </ul>
+  </div>
+  <div class="connect">
+    <p>Connect Claude Code, or any other MCP client:</p>
+    <div class="command"><code>claude mcp add --transport http loom $LOOM/mcp --header "Authorization: Bearer $AGENT"</code></div>
+  </div>
+</section>
+
+<section class="run" id="run">
+  <div class="words">
+    <h2>Run it locally</h2>
+    <p>You need Docker, make and openssl. A fake API with a strict limit comes along, so you can use up keys without paying for them.</p>
+  </div>
+  <ol class="steps">
+    <li><h3>Get the code</h3><div class="command"><code>git clone https://github.com/R-zin/Loom.git && cd Loom</code></div></li>
+    <li><h3>Start Loom</h3><div class="command"><code>make up</code></div></li>
+    <li><h3>Look up your token</h3><div class="command"><code>grep LOOM_ADMIN_TOKEN .env</code></div></li>
+    <li><h3>Open the console</h3><p>Sign in with the token at <a href="http://127.0.0.1:8080/console/">127.0.0.1:8080/console</a>, then add a service and its keys. The <a href="https://github.com/R-zin/Loom#quickstart">quickstart</a> has a set to try.</p></li>
+  </ol>
+  <ul class="facts">
+    <li><h3>Fast</h3><p>About 20,000 requests a second on four 2.3 GHz cores, with the client, Loom and the fake API on the same machine.</p></li>
+    <li><h3>Tight-lipped</h3><p>Keys are encrypted with AES-256-GCM, never shown again and never logged.</p></li>
+    <li><h3>Small</h3><p>One Go binary with SQLite, or a few of them with PostgreSQL. Requests keep flowing while the database is down.</p></li>
+    <li><h3>Observable</h3><p>Metrics for Prometheus, traces for OpenTelemetry, and an answer that lists every attempt.</p></li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <p class="visit">Everything on this page follows the rules that Loom follows.</p>
+  <div class="cloth"><svg viewBox="0 -800 2091 815" fill="currentColor" aria-hidden="true"><path d="M50 0Q24 -30 12 -70Q0 -109 0 -179V-800H142V-195Q142 -117 159 -76Q176 -34 203 -6V0ZM673 -13A315 315 0 1 1 814 -141A169 169 0 0 1 726 -215A203 203 0 1 0 585 -102A349 349 0 0 0 673 -13ZM741 -587A315 315 0 1 1 600 -459A169 169 0 0 1 688 -385A203 203 0 1 0 829 -498A349 349 0 0 0 741 -587ZM1235 0V-600H1365V-510H1389Q1405 -556 1443 -585Q1480 -615 1547 -615Q1610 -615 1652 -587Q1693 -559 1714 -510H1738Q1755 -557 1795 -586Q1834 -615 1900 -615Q1998 -615 2044 -551Q2091 -488 2091 -382V0H1949V-357Q1949 -424 1927 -461Q1906 -498 1857 -498Q1797 -498 1766 -448Q1734 -397 1734 -324V0H1592V-357Q1592 -424 1570 -461Q1548 -498 1500 -498Q1441 -498 1409 -448Q1377 -397 1377 -324V0Z"/></svg><canvas aria-hidden="true"></canvas></div>
+  <p class="links"><a href="https://github.com/R-zin/Loom">Source</a> <a href="https://github.com/R-zin/Loom#readme">Documentation</a></p>
+</footer>
+<p class="sr" role="status" id="said"></p>
+</body>
+</html>

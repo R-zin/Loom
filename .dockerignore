@@ -7,3 +7,7 @@ Dockerfile
 docker-compose.yml
 deploy
 README.md
+website
+vercel.json
+test/web
+docs
