@@ -449,6 +449,7 @@ exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 ```sh
 make            # lint, test with the race detector, build into bin/
 make up smoke   # start the stack and test it from the outside
+make test-web   # test the console and the website in a browser; the Makefile says what this needs
 go test ./test/e2e -run xxx -bench .
 ```
 
