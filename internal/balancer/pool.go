@@ -22,6 +22,8 @@ type UnavailableError struct {
 	RetryAfter time.Duration
 	// Keys is the number of enabled, unexpired keys. If it is zero, waiting is futile.
 	Keys int
+	// RateLimited tells quotas and cooldowns apart from failing upstreams.
+	RateLimited bool
 
 	release bool // a finishing request may free a key at any moment
 	pending bool // waiting can help at all
@@ -287,6 +289,9 @@ func (p *Pool) try(st *state, now time.Time, o Options) (*Lease, *UnavailableErr
 		}
 		fail.pending = true
 		if !a.ready {
+			if a.state != ReasonBreaker && a.state != ReasonUnavailable && a.state != ReasonAuth {
+				fail.RateLimited = true
+			}
 			if a.at.IsZero() {
 				fail.release = true
 			} else if soonest.IsZero() || a.at.Before(soonest) {
@@ -304,7 +309,7 @@ func (p *Pool) try(st *state, now time.Time, o Options) (*Lease, *UnavailableErr
 	}
 	if len(tiers[0])+len(tiers[1])+len(tiers[2]) > 0 {
 		if !st.limit.Take(now) {
-			fail.RetryAfter = max(st.limit.Wait(now), 1)
+			fail.RetryAfter, fail.RateLimited = max(st.limit.Wait(now), 1), true
 			return nil, fail
 		}
 		for _, members := range tiers {
@@ -372,7 +377,6 @@ func (p *Pool) claim(st *state, now time.Time, m *member) *Lease {
 func (l *Lease) Done(r Result) {
 	l.once.Do(func() {
 		now, m := time.Now(), l.m
-		m.inFlight.Add(-1)
 		if d, reason := m.cooldown.settle(now, l.sent, r, l.policy.Cooldown); d > 0 {
 			l.pool.onEvent(Event{KeyID: m.key.ID, Reason: reason, For: d})
 		}
@@ -382,6 +386,7 @@ func (l *Lease) Done(r Result) {
 		if d := m.upstream.settle(now, l.endpointProbe, r.Outcome, l.policy.Breaker.EndpointFailures, l.policy.Breaker); d > 0 {
 			l.pool.onEvent(Event{Endpoint: m.endpoint, Reason: ReasonBreaker, For: d})
 		}
+		m.inFlight.Add(-1) // last, so that nobody gets the slot of a key that just failed
 		l.pool.notify()
 	})
 }

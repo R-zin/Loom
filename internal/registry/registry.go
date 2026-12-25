@@ -29,6 +29,43 @@ type Registry struct {
 	vault    *vault.Vault
 	compiler *compiler.Compiler
 	now      func() time.Time
+	// OnChange, if set before first use, runs after every successful change.
+	OnChange func()
+}
+
+func (r *Registry) changed(err error) error {
+	if err == nil && r.OnChange != nil {
+		r.OnChange()
+	}
+	return err
+}
+
+// Snapshot is everything needed to route requests to a service.
+type Snapshot struct {
+	Service    domain.Service
+	Keys       []domain.KeyCredential
+	Operations map[string]domain.SchemaSpec
+}
+
+// Snapshot loads a service with its keys and operations.
+func (r *Registry) Snapshot(ctx context.Context, tenant, name string) (Snapshot, error) {
+	var snap Snapshot
+	var err error
+	if snap.Service, err = r.repo.GetService(ctx, tenant, name); err != nil {
+		return snap, err
+	}
+	if snap.Keys, err = r.repo.ListKeys(ctx, snap.Service.ID); err != nil {
+		return snap, err
+	}
+	ops, err := r.repo.ListOperations(ctx, snap.Service.ID)
+	if err != nil {
+		return snap, err
+	}
+	snap.Operations = make(map[string]domain.SchemaSpec, len(ops))
+	for _, op := range ops {
+		snap.Operations[op.Name] = op.Spec
+	}
+	return snap, nil
 }
 
 // New returns a Registry.
@@ -67,7 +104,7 @@ func (r *Registry) CreateService(ctx context.Context, tenant string, in ServiceI
 	if err := s.Validate(); err != nil {
 		return s, err
 	}
-	return s, r.repo.CreateService(ctx, s)
+	return s, r.changed(r.repo.CreateService(ctx, s))
 }
 
 // GetService returns one service.
@@ -94,7 +131,7 @@ func (r *Registry) ReplaceService(ctx context.Context, tenant, name string, in S
 	if err := s.Validate(); err != nil {
 		return s, err
 	}
-	if err := r.repo.UpdateService(ctx, s); err != nil {
+	if err := r.changed(r.repo.UpdateService(ctx, s)); err != nil {
 		return s, err
 	}
 	s.Revision++
@@ -107,7 +144,7 @@ func (r *Registry) DeleteService(ctx context.Context, tenant, name string) error
 	if err != nil {
 		return err
 	}
-	return r.repo.DeleteService(ctx, s.ID)
+	return r.changed(r.repo.DeleteService(ctx, s.ID))
 }
 
 // Credentials is the decrypted content of a key.
@@ -265,7 +302,7 @@ func (r *Registry) CreateKey(ctx context.Context, tenant, service string, in Key
 	if err := r.sealKey(&k, creds); err != nil {
 		return k, err
 	}
-	return k, r.repo.CreateKey(ctx, k)
+	return k, r.changed(r.repo.CreateKey(ctx, k))
 }
 
 // GetKey returns one key.
@@ -346,7 +383,7 @@ func set[T any](dst, src *T) {
 
 func (r *Registry) saveKey(ctx context.Context, k domain.KeyCredential) (domain.KeyCredential, error) {
 	k.UpdatedAt = r.now()
-	if err := r.repo.UpdateKey(ctx, k); err != nil {
+	if err := r.changed(r.repo.UpdateKey(ctx, k)); err != nil {
 		return k, err
 	}
 	k.Revision++
@@ -396,7 +433,7 @@ func (r *Registry) DeleteKey(ctx context.Context, tenant, service, id string) er
 	if err != nil {
 		return err
 	}
-	return r.repo.DeleteKey(ctx, k.ServiceID, k.ID)
+	return r.changed(r.repo.DeleteKey(ctx, k.ServiceID, k.ID))
 }
 
 // PutOperation registers or replaces a named operation. Its schemas are compiled
@@ -414,7 +451,7 @@ func (r *Registry) PutOperation(ctx context.Context, tenant, service, name strin
 		return op, err
 	}
 	op.ServiceID = svc.ID
-	return op, r.repo.PutOperation(ctx, op)
+	return op, r.changed(r.repo.PutOperation(ctx, op))
 }
 
 // GetOperation returns one registered operation.
@@ -441,7 +478,7 @@ func (r *Registry) DeleteOperation(ctx context.Context, tenant, service, name st
 	if err != nil {
 		return err
 	}
-	return r.repo.DeleteOperation(ctx, svc.ID, name)
+	return r.changed(r.repo.DeleteOperation(ctx, svc.ID, name))
 }
 
 // RewrapResult summarizes a KEK rotation pass.

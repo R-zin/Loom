@@ -98,6 +98,9 @@ func attr(a slog.Attr) slog.Attr {
 		}
 		return slog.Attr{Key: a.Key, Value: slog.GroupValue(clean...)}
 	case slog.KindAny:
+		if v.Any() == nil {
+			return slog.Attr{Key: a.Key, Value: v}
+		}
 		// Arbitrary values are flattened so that nothing inside them escapes.
 		return slog.String(a.Key, Text(fmt.Sprintf("%+v", v.Any())))
 	default:
