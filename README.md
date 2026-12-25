@@ -112,8 +112,9 @@ with `LOOM_ADMIN_TOKEN` or the token of a caller; the console offers what that t
 ![The console, showing five keys of a service. Two are ready, one rests at its limit, one was refused and one is disabled.](docs/console.png)
 
 Each key is a thread that shows the last two minutes: taut while the key is ready, slack while it rests, cut while
-the provider refuses it or fails. Point at a thread to see what happened when. Under *Operations* you can send a
-request and see which keys it went through.
+the provider refuses it or fails. Point at a thread to see what happened when. The console takes note of this while
+you look, so a thread begins when you open the page and has gaps where its tab was hidden. Under *Operations* you can
+send a request and see which keys it went through.
 
 The console is part of the binary, loads nothing from other hosts and uses the admin API like any other client. A
 token stays in its browser tab and is forgotten when the tab closes. `LOOM_CONSOLE=false` switches the console off.
