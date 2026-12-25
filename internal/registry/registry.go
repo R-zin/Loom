@@ -3,10 +3,12 @@
 package registry
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +33,22 @@ type Registry struct {
 	now      func() time.Time
 	// OnChange, if set before first use, runs after every successful change.
 	OnChange func()
+	// CheckURL, if set, vets upstream base URLs beyond their syntax.
+	CheckURL func(*url.URL) error
+}
+
+func (r *Registry) checkURL(raw string) error {
+	if r.CheckURL == nil || raw == "" {
+		return nil
+	}
+	u, err := domain.ParseBaseURL(raw)
+	if err == nil {
+		err = r.CheckURL(u)
+	}
+	if err != nil {
+		return domain.Invalid("base_url", "%s", err)
+	}
+	return nil
 }
 
 func (r *Registry) changed(err error) error {
@@ -101,7 +119,7 @@ func (r *Registry) CreateService(ctx context.Context, tenant string, in ServiceI
 	now := r.now()
 	s := domain.Service{ID: domain.NewID("svc"), Tenant: tenant, Name: in.Name, Revision: 1, CreatedAt: now, UpdatedAt: now}
 	in.apply(&s)
-	if err := s.Validate(); err != nil {
+	if err := cmp.Or(s.Validate(), r.checkURL(s.BaseURL)); err != nil {
 		return s, err
 	}
 	return s, r.changed(r.repo.CreateService(ctx, s))
@@ -128,7 +146,7 @@ func (r *Registry) ReplaceService(ctx context.Context, tenant, name string, in S
 	}
 	in.apply(&s)
 	s.UpdatedAt = r.now()
-	if err := s.Validate(); err != nil {
+	if err := cmp.Or(s.Validate(), r.checkURL(s.BaseURL)); err != nil {
 		return s, err
 	}
 	if err := r.changed(r.repo.UpdateService(ctx, s)); err != nil {
@@ -292,7 +310,7 @@ func (r *Registry) CreateKey(ctx context.Context, tenant, service string, in Key
 	if k.Status == "" {
 		k.Status = domain.StatusActive
 	}
-	if err := k.Validate(); err != nil {
+	if err := cmp.Or(k.Validate(), r.checkURL(k.BaseURL)); err != nil {
 		return k, err
 	}
 	creds := Credentials{Secret: in.Secret, Headers: in.Headers}
@@ -360,7 +378,7 @@ func (r *Registry) UpdateKey(ctx context.Context, tenant, service, id string, p 
 	if p.Auth != nil {
 		k.Auth = p.Auth
 	}
-	if err := k.Validate(); err != nil {
+	if err := cmp.Or(k.Validate(), r.checkURL(k.BaseURL)); err != nil {
 		return k, err
 	}
 	if p.Auth != nil { // the stored secret has to fit the new scheme

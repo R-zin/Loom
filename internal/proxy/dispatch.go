@@ -11,6 +11,7 @@ import (
 
 	"github.com/R-zin/Loom/internal/balancer"
 	"github.com/R-zin/Loom/internal/domain"
+	"github.com/R-zin/Loom/internal/egress"
 )
 
 const (
@@ -166,6 +167,8 @@ func settle(last *attempt, attempts []domain.Attempt) (*outcome, error) {
 		err.Code, err.Message = "credentials_rejected", "the upstream rejected every configured key"
 	case last.status != 0:
 		return last.outcome(attempts), nil
+	case errors.Is(last.err, egress.ErrBlocked):
+		err.Code, err.Message = "egress_blocked", "the upstream's address is not allowed by the egress policy"
 	case errors.Is(last.err, errTimeout):
 		err.Status, err.Code, err.Message = http.StatusGatewayTimeout, "upstream_timeout", "the upstream did not answer in time"
 	default:

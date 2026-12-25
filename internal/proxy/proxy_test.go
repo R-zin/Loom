@@ -19,6 +19,7 @@ import (
 	"github.com/R-zin/Loom/internal/balancer"
 	"github.com/R-zin/Loom/internal/compiler"
 	"github.com/R-zin/Loom/internal/domain"
+	"github.com/R-zin/Loom/internal/egress"
 	"github.com/R-zin/Loom/internal/registry"
 	"github.com/R-zin/Loom/internal/secret"
 	"github.com/R-zin/Loom/internal/storage"
@@ -72,7 +73,11 @@ func newEnv(t *testing.T, url string, policy domain.RoutePolicy, keys int) *env 
 	}
 	comp, repo, logs := compiler.New(1<<20), &flakyRepo{Repository: storage.NewMemory()}, &syncBuffer{}
 	reg, m := registry.New(repo, vault.New(kr), comp), telemetry.NewMetrics()
-	tr := NewTransport()
+	local, err := egress.Parse("", "127.0.0.0/8", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := local.Transport()
 	t.Cleanup(tr.CloseIdleConnections)
 	e := &env{t: t, reg: reg, metrics: m, logs: logs, repo: repo}
 	e.engine = NewEngine(reg, comp, tr, slog.New(slog.NewTextHandler(logs, nil)), m)
@@ -636,6 +641,12 @@ func TestCredentialErrorsNeverLeak(t *testing.T) {
 	if strings.Contains(err.Error()+e.logs.String(), "query-secret-value") {
 		t.Errorf("leaked: %v\n%s", err, e.logs)
 	}
+}
+
+func TestEgressPolicyIsEnforced(t *testing.T) {
+	e := newEnv(t, "http://192.168.0.1", domain.RoutePolicy{}, 1)
+	_, err := e.route(get("/x"))
+	_ = wantError(t, err, 502, "egress_blocked")
 }
 
 func TestChangesApplyAtOnce(t *testing.T) {

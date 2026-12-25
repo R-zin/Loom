@@ -15,6 +15,7 @@ type Memory struct {
 	services map[string]domain.Service
 	keys     map[string]domain.KeyCredential
 	ops      map[opKey]domain.Operation
+	callers  map[string]domain.Caller
 }
 
 type opKey struct{ serviceID, name string }
@@ -25,6 +26,7 @@ func NewMemory() *Memory {
 		services: map[string]domain.Service{},
 		keys:     map[string]domain.KeyCredential{},
 		ops:      map[opKey]domain.Operation{},
+		callers:  map[string]domain.Caller{},
 	}
 }
 
@@ -249,6 +251,73 @@ func (m *Memory) DeleteOperation(_ context.Context, serviceID, name string) erro
 		return domain.ErrNotFound
 	}
 	delete(m.ops, opKey{serviceID, name})
+	return nil
+}
+
+// CreateCaller implements Repository.
+func (m *Memory) CreateCaller(_ context.Context, c domain.Caller) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, other := range m.callers {
+		if other.ID == c.ID || (other.Tenant == c.Tenant && other.Name == c.Name) {
+			return domain.ErrConflict
+		}
+	}
+	m.callers[c.ID] = c.Clone()
+	return nil
+}
+
+// GetCaller implements Repository.
+func (m *Memory) GetCaller(_ context.Context, id string) (domain.Caller, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	c, ok := m.callers[id]
+	if !ok {
+		return domain.Caller{}, domain.ErrNotFound
+	}
+	return c.Clone(), nil
+}
+
+// ListCallers implements Repository.
+func (m *Memory) ListCallers(_ context.Context, tenant string) ([]domain.Caller, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []domain.Caller{}
+	for _, c := range m.callers {
+		if c.Tenant == tenant {
+			out = append(out, c.Clone())
+		}
+	}
+	slices.SortFunc(out, func(a, b domain.Caller) int { return cmp.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// UpdateCaller implements Repository.
+func (m *Memory) UpdateCaller(_ context.Context, c domain.Caller) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cur, ok := m.callers[c.ID]
+	if !ok {
+		return domain.ErrNotFound
+	}
+	if cur.Revision != c.Revision {
+		return domain.ErrConflict
+	}
+	c = c.Clone()
+	c.Tenant, c.Name, c.CreatedAt = cur.Tenant, cur.Name, cur.CreatedAt
+	c.Revision++
+	m.callers[c.ID] = c
+	return nil
+}
+
+// DeleteCaller implements Repository.
+func (m *Memory) DeleteCaller(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.callers[id]; !ok {
+		return domain.ErrNotFound
+	}
+	delete(m.callers, id)
 	return nil
 }
 

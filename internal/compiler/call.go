@@ -23,7 +23,7 @@ var forbiddenHeaders = []string{
 // ForbiddenHeader reports whether clients may not set the header.
 func ForbiddenHeader(name string) bool {
 	n := strings.ToLower(name)
-	return domain.ReservedHeader(n) || strings.HasPrefix(n, "x-forwarded-") || slices.Contains(forbiddenHeaders, n)
+	return domain.ReservedHeader(n) || strings.HasPrefix(n, "x-forwarded-") || strings.HasPrefix(n, "x-loom-") || slices.Contains(forbiddenHeaders, n)
 }
 
 // Call is a validated request that is not yet bound to an endpoint or key.

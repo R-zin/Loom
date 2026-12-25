@@ -1,0 +1,59 @@
+# A local stack: Loom, PostgreSQL, a fake rate-limited API and Prometheus.
+# Run `make env` first; it writes random secrets to .env.
+services:
+  loom:
+    build: .
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      LOOM_MASTER_KEYS: ${LOOM_MASTER_KEYS:?run make env first}
+      LOOM_ADMIN_TOKEN: ${LOOM_ADMIN_TOKEN:?run make env first}
+      LOOM_DATABASE_URL: postgres://loom:${POSTGRES_PASSWORD:?run make env first}@postgres:5432/loom?sslmode=disable
+      LOOM_OPS_ADDR: ":9090" # not published; Prometheus reaches it inside the network
+      # The demo upstream has a private address and speaks plain HTTP. In
+      # production, drop these two lines and list the APIs you use in
+      # LOOM_EGRESS_HOSTS.
+      LOOM_EGRESS_CIDRS: ${LOOM_EGRESS_CIDRS:-172.30.99.0/24}
+      LOOM_EGRESS_ALLOW_HTTP: "true"
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [default, upstream]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 40s # longer than LOOM_SHUTDOWN_DRAIN + LOOM_SHUTDOWN_TIMEOUT
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: loom
+      POSTGRES_DB: loom
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make env first}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "loom", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Accepts demo-key-1 to demo-key-3, each for 5 requests per 10 seconds.
+  mockupstream:
+    build: { context: ., target: mockupstream }
+    networks: [upstream]
+    read_only: true
+    cap_drop: [ALL]
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9091:9090"]
+
+networks:
+  # A fixed range, so that the egress policy can admit it and nothing else.
+  upstream:
+    ipam:
+      config: [{ subnet: 172.30.99.0/24 }]
+
+volumes:
+  postgres:

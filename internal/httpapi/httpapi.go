@@ -4,21 +4,19 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
+	"sync/atomic"
 	"time"
 
+	"github.com/R-zin/Loom/internal/auth"
 	"github.com/R-zin/Loom/internal/domain"
 	"github.com/R-zin/Loom/internal/proxy"
 	"github.com/R-zin/Loom/internal/registry"
-	"github.com/R-zin/Loom/internal/secret"
 	"github.com/R-zin/Loom/internal/telemetry"
 )
 
@@ -27,17 +25,16 @@ const maxAdminBody = 1 << 20
 // Server holds the HTTP handlers' dependencies.
 type Server struct {
 	Config
-	adminToken [sha256.Size]byte
+	draining atomic.Bool
 }
 
 // Config lists the Server's dependencies and limits.
 type Config struct {
+	Auth     *auth.Authority
 	Registry *registry.Registry
 	Engine   *proxy.Engine
 	Metrics  *telemetry.Metrics
 	Log      *slog.Logger
-	// AdminToken guards the API and must not be empty.
-	AdminToken secret.String
 	// MaxBodyBytes caps every request body, on top of each service's own limit.
 	MaxBodyBytes int64
 	// BodyTimeout is how long a client may take to send its request body.
@@ -45,12 +42,11 @@ type Config struct {
 }
 
 // New returns a Server.
-func New(c Config) (*Server, error) {
-	if c.AdminToken.Empty() {
-		return nil, errors.New("httpapi: an admin token is required")
-	}
-	return &Server{Config: c, adminToken: sha256.Sum256([]byte(c.AdminToken.Reveal()))}, nil
-}
+func New(c Config) *Server { return &Server{Config: c} }
+
+// Drain makes the readiness check fail, so that load balancers stop sending
+// traffic. Requests are still served.
+func (s *Server) Drain() { s.draining.Store(true) }
 
 // Handler returns the complete handler tree.
 func (s *Server) Handler() http.Handler {
@@ -59,9 +55,9 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("GET /readyz", s.ready)
-	mux.Handle("/admin/v1/", s.requireAdmin(s.adminRoutes()))
-	mux.Handle("POST /v1/route", s.requireAdmin(http.HandlerFunc(s.route)))
-	mux.Handle("/v1/proxy/{service}/{path...}", s.requireAdmin(http.HandlerFunc(s.passthrough)))
+	mux.Handle("/admin/v1/", s.authenticate(s.adminRoutes()))
+	mux.Handle("POST /v1/route", s.authenticate(http.HandlerFunc(s.route)))
+	mux.Handle("/v1/proxy/{service}/{path...}", s.authenticate(http.HandlerFunc(s.passthrough)))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, &apiError{status: http.StatusNotFound, Code: "not_found", Message: "no such endpoint"})
 	})
@@ -69,6 +65,10 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	if s.draining.Load() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "draining"})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := s.Registry.Ping(ctx); err != nil {
@@ -77,26 +77,6 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
-}
-
-func (s *Server) requireAdmin(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got := sha256.Sum256([]byte(bearer(r)))
-		if subtle.ConstantTimeCompare(got[:], s.adminToken[:]) != 1 {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="loom"`)
-			s.fail(w, r, &apiError{status: http.StatusUnauthorized, Code: "unauthorized", Message: "missing or invalid token"})
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-func bearer(r *http.Request) string {
-	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !strings.EqualFold(scheme, "Bearer") {
-		return ""
-	}
-	return token
 }
 
 // apiError is the body of every error response.
@@ -124,6 +104,10 @@ func classify(err error) *apiError {
 		return &apiError{status: http.StatusUnprocessableEntity, Code: "validation_failed", Message: "the request is invalid", Details: e.Fields}
 	}
 	switch {
+	case errors.Is(err, auth.ErrUnauthenticated):
+		return &apiError{status: http.StatusUnauthorized, Code: "unauthorized", Message: "missing or invalid token"}
+	case errors.Is(err, auth.ErrForbidden):
+		return &apiError{status: http.StatusForbidden, Code: "forbidden", Message: "the caller is not permitted to do this"}
 	case errors.Is(err, domain.ErrNotFound):
 		return &apiError{status: http.StatusNotFound, Code: "not_found", Message: "resource not found"}
 	case errors.Is(err, domain.ErrConflict):
@@ -136,6 +120,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	e := *classify(err)
 	if e.status >= 500 {
 		s.Log.ErrorContext(r.Context(), "request failed", "error", err)
+	}
+	if e.status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="loom"`)
 	}
 	if e.retryAfter > 0 {
 		// Round up: coming back early would only be refused again.

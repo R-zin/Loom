@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/R-zin/Loom/internal/auth"
 	"github.com/R-zin/Loom/internal/compiler"
 	"github.com/R-zin/Loom/internal/domain"
+	"github.com/R-zin/Loom/internal/egress"
 	"github.com/R-zin/Loom/internal/proxy"
 	"github.com/R-zin/Loom/internal/redact"
 	"github.com/R-zin/Loom/internal/registry"
@@ -27,6 +29,7 @@ const adminToken = "test-admin-token-0123456789"
 
 type harness struct {
 	t    *testing.T
+	srv  *Server
 	h    http.Handler
 	reg  *registry.Registry
 	repo storage.Repository
@@ -48,23 +51,27 @@ func newHarness(t *testing.T, dsn, masterKeys string) *harness {
 	log := slog.New(telemetry.LogHandler{Handler: redact.NewHandler(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	comp, metrics := compiler.New(1<<20), telemetry.NewMetrics()
 	reg := registry.New(repo, vault.New(kr), comp)
-	tr := proxy.NewTransport()
-	t.Cleanup(tr.CloseIdleConnections)
-	srv, err := New(Config{
-		Registry: reg, Engine: proxy.NewEngine(reg, comp, tr, log, metrics), Metrics: metrics, Log: log,
-		AdminToken: secret.New(adminToken), MaxBodyBytes: 1 << 20, BodyTimeout: 200 * time.Millisecond,
-	})
+	local, err := egress.Parse("", "127.0.0.0/8", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{t: t, h: srv.Handler(), reg: reg, repo: repo, logs: logs}
+	tr := local.Transport()
+	t.Cleanup(tr.CloseIdleConnections)
+	srv := New(Config{
+		Auth: auth.New(repo, log, secret.New(adminToken)), Registry: reg, Engine: proxy.NewEngine(reg, comp, tr, log, metrics), Metrics: metrics, Log: log,
+		MaxBodyBytes: 1 << 20, BodyTimeout: 200 * time.Millisecond,
+	})
+	return &harness{t: t, srv: srv, h: srv.Handler(), reg: reg, repo: repo, logs: logs}
 }
 
-func (h *harness) do(token, method, path, body string) *httptest.ResponseRecorder {
+func (h *harness) do(token, method, path, body string, header ...string) *httptest.ResponseRecorder {
 	h.t.Helper()
 	r := httptest.NewRequestWithContext(h.t.Context(), method, path, strings.NewReader(body))
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	for i := 0; i < len(header); i += 2 {
+		r.Header.Set(header[i], header[i+1])
 	}
 	w := httptest.NewRecorder()
 	h.h.ServeHTTP(w, r)
@@ -79,11 +86,16 @@ func (h *harness) admin(method, path, body string, status int, out any) string {
 		h.t.Fatalf("%s %s = %d, want %d: %s", method, path, w.Code, status, w.Body)
 	}
 	if out != nil {
-		if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
-			h.t.Fatal(err)
-		}
+		h.decode(w.Body.String(), out)
 	}
 	return w.Body.String()
+}
+
+func (h *harness) decode(body string, out any) {
+	h.t.Helper()
+	if err := json.Unmarshal([]byte(body), out); err != nil {
+		h.t.Fatal(err)
+	}
 }
 
 func TestAdminAuth(t *testing.T) {
@@ -93,11 +105,15 @@ func TestAdminAuth(t *testing.T) {
 			t.Errorf("token of length %d: got %d", len(token), w.Code)
 		}
 	}
-	if _, err := New(Config{}); err == nil {
-		t.Error("an empty admin token must be refused")
-	}
 	if w := h.do("", "GET", "/readyz", ""); w.Code != http.StatusOK {
 		t.Errorf("readyz = %d", w.Code)
+	}
+	h.srv.Drain()
+	if w := h.do("", "GET", "/readyz", ""); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("readyz while draining = %d", w.Code)
+	}
+	if w := h.do(adminToken, "GET", "/admin/v1/services", ""); w.Code != http.StatusOK {
+		t.Errorf("requests must still be served while draining, got %d", w.Code)
 	}
 }
 

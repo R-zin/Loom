@@ -1,4 +1,4 @@
-// Package storage persists services, sealed credentials and operations.
+// Package storage persists services, sealed credentials, operations and callers.
 package storage
 
 import (
@@ -33,6 +33,12 @@ type Repository interface {
 	GetOperation(ctx context.Context, serviceID, name string) (domain.Operation, error)
 	ListOperations(ctx context.Context, serviceID string) ([]domain.Operation, error)
 	DeleteOperation(ctx context.Context, serviceID, name string) error
+
+	CreateCaller(ctx context.Context, c domain.Caller) error
+	GetCaller(ctx context.Context, id string) (domain.Caller, error)
+	ListCallers(ctx context.Context, tenant string) ([]domain.Caller, error)
+	UpdateCaller(ctx context.Context, c domain.Caller) error
+	DeleteCaller(ctx context.Context, id string) error
 
 	Ping(ctx context.Context) error
 	Close() error
