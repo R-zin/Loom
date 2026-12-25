@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +31,32 @@ func (h *harness) caller(body string) auth.Issued {
 		h.t.Fatalf("token = %q", out.Token)
 	}
 	return out
+}
+
+// Every caller can ask what it may do, and only platform administrators can ask
+// on behalf of another tenant.
+func TestMe(t *testing.T) {
+	h := newHarness(t, "memory", "a:"+vault.GenerateKey())
+	issued := h.caller(`{"name":"on-call","role":"viewer","scopes":["route:operation"],"services":["up"]}`)
+	var me struct {
+		ID, Name, Role, Tenant string
+		Scopes, Services       []string
+	}
+	if err := json.Unmarshal([]byte(h.as(issued.Token, "GET", "/admin/v1/me", "", 200)), &me); err != nil {
+		t.Fatal(err)
+	}
+	if me.ID != issued.ID || me.Name != "on-call" || me.Role != "viewer" || me.Tenant != "default" ||
+		!slices.Equal(me.Scopes, []string{"vault:read", "route:operation"}) || !slices.Equal(me.Services, []string{"up"}) {
+		t.Errorf("me = %+v", me)
+	}
+	h.as(issued.Token, "GET", "/admin/v1/me", "", 403, "X-Loom-Tenant", "globex")
+	h.as("", "GET", "/admin/v1/me", "", 401)
+	if err := json.Unmarshal([]byte(h.as(adminToken, "GET", "/admin/v1/me", "", 200, "X-Loom-Tenant", "globex")), &me); err != nil {
+		t.Fatal(err)
+	}
+	if me.Tenant != "globex" || len(me.Scopes) != 7 {
+		t.Errorf("platform administrator = %+v", me)
+	}
 }
 
 const inlineCall = `{"service":"up","schema":{"method":"GET","path":"/x"}}`

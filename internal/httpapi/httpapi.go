@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/R-zin/Loom/internal/auth"
+	"github.com/R-zin/Loom/internal/console"
 	"github.com/R-zin/Loom/internal/domain"
 	"github.com/R-zin/Loom/internal/proxy"
 	"github.com/R-zin/Loom/internal/registry"
@@ -39,6 +40,8 @@ type Config struct {
 	MaxBodyBytes int64
 	// BodyTimeout is how long a client may take to send its request body.
 	BodyTimeout time.Duration
+	// Console serves the web console at /console/.
+	Console bool
 }
 
 // New returns a Server.
@@ -61,6 +64,10 @@ func (s *Server) Handler() http.Handler {
 	agents := s.authenticate(s.agents())
 	mux.Handle("/mcp", agents)
 	mux.Handle("/mcp/{service}", agents)
+	if s.Console {
+		mux.Handle("GET /console/", http.StripPrefix("/console/", console.Handler()))
+		mux.Handle("GET /{$}", http.RedirectHandler("/console/", http.StatusFound))
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, &apiError{status: http.StatusNotFound, Code: "not_found", Message: "no such endpoint"})
 	})

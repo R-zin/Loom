@@ -32,6 +32,7 @@ type Config struct {
 	// ShutdownDrain is how long to keep serving after readiness turns negative.
 	ShutdownDrain time.Duration
 	MaxBodyBytes  int64
+	Console       bool // serve the web console on the public listener
 	Egress        egress.Policy
 }
 
@@ -78,6 +79,9 @@ func Load() (Config, error) {
 	}
 	if c.ShutdownDrain, err = time.ParseDuration(get("LOOM_SHUTDOWN_DRAIN", "3s")); err != nil || c.ShutdownDrain < 0 {
 		errs = append(errs, errors.New("LOOM_SHUTDOWN_DRAIN must be a duration such as 3s"))
+	}
+	if c.Console, err = strconv.ParseBool(get("LOOM_CONSOLE", "true")); err != nil {
+		errs = append(errs, errors.New("LOOM_CONSOLE must be true or false"))
 	}
 	allowHTTP, err := strconv.ParseBool(get("LOOM_EGRESS_ALLOW_HTTP", "false"))
 	if err != nil {

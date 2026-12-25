@@ -159,6 +159,14 @@ func (s *Server) adminRoutes() http.Handler {
 		return nil, s.Auth.Delete(r.Context(), who(r).caller, tenant(r), r.PathValue("caller"))
 	})
 
+	// Any caller may ask what its own token is good for.
+	mux.HandleFunc("GET /admin/v1/me", func(w http.ResponseWriter, r *http.Request) {
+		c := who(r).caller
+		writeJSON(w, http.StatusOK, map[string]any{
+			"id": c.ID, "name": c.Name, "role": c.Role, "scopes": c.Effective(), "services": c.Services, "tenant": tenant(r), "expires_at": c.ExpiresAt,
+		})
+	})
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, &apiError{status: http.StatusNotFound, Code: "not_found", Message: "no such endpoint"})
 	})

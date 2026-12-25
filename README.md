@@ -8,6 +8,7 @@ failing the caller, and no client needs an SDK or sees a provider's key. AI agen
 operations as tools, over the Model Context Protocol.
 
 - [Quickstart](#quickstart)
+- [Console](#console)
 - [Describing operations](#describing-operations)
 - [Tools for AI agents](#tools-for-ai-agents)
 - [Routing and rate limits](#routing-and-rate-limits)
@@ -102,6 +103,20 @@ sleep 10  # let the pool recover for the examples below
 
 Metrics are in Prometheus at <http://127.0.0.1:9091>; try `sum by (reason) (loom_cooldowns_total)`.
 `make down` stops the stack and keeps its data.
+
+## Console
+
+Services, keys, operations and callers can also be managed in a browser, at <http://127.0.0.1:8080/console/>. Sign in
+with `LOOM_ADMIN_TOKEN` or the token of a caller; the console offers what that token permits.
+
+![The console, showing five keys of a service. Two are ready, one rests at its limit, one was refused and one is disabled.](docs/console.png)
+
+Each key is a thread that shows the last two minutes: taut while the key is ready, slack while it rests, cut while
+the provider refuses it or fails. Point at a thread to see what happened when. Under *Operations* you can send a
+request and see which keys it went through.
+
+The console is part of the binary, loads nothing from other hosts and uses the admin API like any other client. A
+token stays in its browser tab and is forgotten when the tab closes. `LOOM_CONSOLE=false` switches the console off.
 
 ## Describing operations
 
@@ -337,6 +352,7 @@ curl -sS $LOOM/admin/v1/callers -H "$ADMIN" -H "X-Loom-Tenant: globex" \
 
 | | |
 | --- | --- |
+| `/admin/v1/me` | `GET` whose token this is, and what it permits |
 | `/admin/v1/services` | `GET`, `POST` |
 | `/admin/v1/services/{service}` | `GET`, `PUT`, `DELETE` |
 | `/admin/v1/services/{service}/status` | `GET` live state of the pool |
@@ -358,6 +374,7 @@ curl -sS $LOOM/admin/v1/callers -H "$ADMIN" -H "X-Loom-Tenant: globex" \
 flowchart LR
   C[Client] -->|token| A[httpapi + auth<br>caller, scope, tenant]
   G[AI agent] -->|MCP, token| A
+  W[Console] -->|token| A
   A --> P[proxy engine<br>retry, hedge, replay]
   P --> K[compiler + schema<br>validate, build]
   P --> B[balancer<br>pick a key]
@@ -377,6 +394,7 @@ flowchart LR
 | `internal/balancer` | Strategies, GCRA, cooldowns, circuit breakers |
 | `internal/proxy` | The request pipeline, streaming, idempotency |
 | `internal/auth`, `egress`, `httpapi` | Callers and scopes; outbound policy; the HTTP surface and MCP |
+| `internal/console` | The web console, as static files inside the binary |
 | `internal/telemetry`, `app`, `config` | Metrics, traces and logs; wiring and lifecycle; settings |
 
 Decisions behind it:
@@ -407,6 +425,7 @@ from the database.** Without it the stored keys cannot be recovered.
 | `LOOM_ADMIN_TOKEN` | none | bootstrap administrator, at least 24 characters |
 | `LOOM_DATABASE_URL` | `sqlite:loom.db` | or `postgres://…`, or `memory` |
 | `LOOM_ADDR` | `:8080` | the API |
+| `LOOM_CONSOLE` | `true` | serve the web console at `/console/` |
 | `LOOM_OPS_ADDR` | `127.0.0.1:9090` | `/metrics`, without authentication; keep it private |
 | `LOOM_EGRESS_HOSTS` | any public host | allowlist, such as `api.openai.com,*.example.com` |
 | `LOOM_EGRESS_CIDRS` | none | non-public ranges to permit, such as `10.20.0.0/16` |

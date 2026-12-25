@@ -59,7 +59,7 @@ func newHarness(t testing.TB, dsn, masterKeys string) *harness {
 	t.Cleanup(tr.CloseIdleConnections)
 	srv := New(Config{
 		Auth: auth.New(repo, log, secret.New(adminToken)), Registry: reg, Engine: proxy.NewEngine(reg, comp, tr, log, metrics), Metrics: metrics, Log: log,
-		MaxBodyBytes: 1 << 20, BodyTimeout: 200 * time.Millisecond,
+		MaxBodyBytes: 1 << 20, BodyTimeout: 200 * time.Millisecond, Console: true,
 	})
 	return &harness{t: t, srv: srv, h: srv.Handler(), reg: reg, repo: repo, logs: logs}
 }
@@ -304,5 +304,49 @@ func TestMiddleware(t *testing.T) {
 		ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	if w.Code != 500 || strings.Contains(w.Body.String(), "boom") {
 		t.Errorf("panic reply = %d %s", w.Code, w.Body)
+	}
+}
+
+func TestConsole(t *testing.T) {
+	h := newHarness(t, "memory", "a:"+vault.GenerateKey())
+	if w := h.do("", "GET", "/console/", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "app.js") {
+		t.Errorf("console = %d %.80s", w.Code, w.Body)
+	}
+	for _, path := range []string{"/", "/console"} {
+		if w := h.do("", "GET", path, ""); w.Code/100 != 3 || w.Header().Get("Location") != "/console/" {
+			t.Errorf("%s = %d, location %q", path, w.Code, w.Header().Get("Location"))
+		}
+	}
+	h.srv.Console = false
+	h.h = h.srv.Handler()
+	for _, path := range []string{"/", "/console/", "/console/app.js"} {
+		if w := h.do("", "GET", path, ""); w.Code != 404 {
+			t.Errorf("switched off, but %s = %d", path, w.Code)
+		}
+	}
+}
+
+// The console looks at the pools every other second. That must not bury the
+// requests that matter, but a refused look does matter.
+func TestPollingIsNotLogged(t *testing.T) {
+	h, _ := live(t, `{}`, okUpstream)
+	level := func(token, path string) string {
+		h.logs.Reset()
+		h.do(token, "GET", path, "")
+		var line struct{ Level string }
+		if err := json.Unmarshal(h.logs.Bytes(), &line); err != nil {
+			t.Fatalf("%v: %s", err, h.logs)
+		}
+		return line.Level
+	}
+	for _, c := range []struct{ token, path, want string }{
+		{adminToken, "/admin/v1/services/up/status", "DEBUG"},
+		{"", "/admin/v1/services/up/status", "INFO"},
+		{adminToken, "/admin/v1/services/up/keys", "INFO"},
+		{"", "/console/app.js", "DEBUG"},
+	} {
+		if got := level(c.token, c.path); got != c.want {
+			t.Errorf("%s with token %q logged at %s, want %s", c.path, c.token, got, c.want)
+		}
 	}
 }
