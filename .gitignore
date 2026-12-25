@@ -5,3 +5,5 @@
 *.db-wal
 .env
 coverage.out
+node_modules/
+.vercel

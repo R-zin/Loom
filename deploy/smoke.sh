@@ -40,4 +40,5 @@ code=$(curl -s -o /dev/null -w '%{http_code}' "$base/admin/v1/services" -H "Auth
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/admin/v1/services" -H "Authorization: Bearer $LOOM_ADMIN_TOKEN" \
 	-d '{"name":"meta","base_url":"http://169.254.169.254"}')
 [ "$code" = 422 ] || { echo "the metadata service was accepted as an upstream: $code"; exit 1; }
+curl -sS --fail "$base/console/" | grep -q '<title>Loom</title>' || { echo "the console is missing"; exit 1; }
 echo "smoke test passed"

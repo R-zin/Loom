@@ -61,7 +61,7 @@ func Run(ctx context.Context, cfg config.Config, logOut io.Writer, ready func(ap
 	defer transport.CloseIdleConnections()
 	api := httpapi.New(httpapi.Config{
 		Auth: auth.New(repo, log, cfg.AdminToken), Registry: reg, Engine: proxy.NewEngine(reg, comp, transport, log, metrics),
-		Metrics: metrics, Log: log, MaxBodyBytes: cfg.MaxBodyBytes, BodyTimeout: time.Minute,
+		Metrics: metrics, Log: log, MaxBodyBytes: cfg.MaxBodyBytes, BodyTimeout: time.Minute, Console: cfg.Console,
 	})
 	return serve(ctx, cfg, log, api, metrics, ready)
 }

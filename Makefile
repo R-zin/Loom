@@ -1,4 +1,4 @@
-.PHONY: all build test lint fmt env up smoke down
+.PHONY: all build test test-web lint fmt env up smoke down
 all: lint test build
 
 build:
@@ -6,6 +6,11 @@ build:
 
 test:
 	go test -race ./...
+
+# The console and the website, in a browser. This needs Node 22, and once:
+#   cd test/web && npm ci && npx playwright install chromium
+test-web: build
+	node --test internal/console/*_test.mjs test/web/*_test.mjs
 
 lint:
 	golangci-lint run

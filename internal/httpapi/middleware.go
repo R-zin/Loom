@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -69,7 +70,7 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 		rec := &statusRecorder{ResponseWriter: w}
 		defer func() {
 			level := slog.LevelInfo
-			if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			if routine(r, rec.status) {
 				level = slog.LevelDebug
 			}
 			s.Log.Log(r.Context(), level, "request", "method", r.Method, "path", r.URL.Path, "status", rec.status, "bytes", rec.bytes,
@@ -77,6 +78,14 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(rec, r)
 	})
+}
+
+// routine reports whether a request would only drown out the others: probes, the
+// files of the console, and the looks at the pools that it takes all the time.
+func routine(r *http.Request, status int) bool {
+	path := r.URL.Path
+	poll := r.Method == http.MethodGet && status == http.StatusOK && strings.HasPrefix(path, "/admin/v1/services/") && strings.HasSuffix(path, "/status")
+	return poll || path == "/healthz" || path == "/readyz" || strings.HasPrefix(path, "/console/")
 }
 
 func (s *Server) recover(next http.Handler) http.Handler {

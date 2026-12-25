@@ -60,6 +60,11 @@ func (c Caller) Has(s Scope) bool {
 	return held(s) || held(ScopePlatform)
 }
 
+// Effective returns every scope the caller holds, whether by role or by name.
+func (c Caller) Effective() []Scope {
+	return slices.DeleteFunc(slices.Clone(allScopes), func(s Scope) bool { return !c.Has(s) })
+}
+
 // MayUse reports whether the caller may touch a service.
 func (c Caller) MayUse(service string) bool {
 	return len(c.Services) == 0 || slices.Contains(c.Services, service)
