@@ -17,7 +17,7 @@ const browser = await chromium.launch();
 after(() => browser.close());
 
 const types = {
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png',
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.zip': 'application/zip',
 };
 
 async function listen(handler) {
@@ -106,6 +106,7 @@ export async function open(t, url, { expect = /^$/, session = {}, prepare = () =
   page.on('request', (r) => r.url().startsWith(new URL(url).origin) || problems.push(`a request to ${r.url()}`));
   t.after(async () => {
     await context.close();
+    problems.forEach((problem) => t.diagnostic(problem)); // for a test that has failed already
     assert.deepEqual(problems, []);
   });
   await page.addInitScript((values) => {

@@ -11,6 +11,7 @@ operations as tools, over the Model Context Protocol.
 - [Console](#console)
 - [Describing operations](#describing-operations)
 - [Tools for AI agents](#tools-for-ai-agents)
+- [Skill for coding agents](#skill-for-coding-agents)
 - [Routing and rate limits](#routing-and-rate-limits)
 - [Access control](#access-control)
 - [Architecture](#architecture)
@@ -289,6 +290,33 @@ How operations become tools:
 - An `Idempotency-Key` header works as it does for `/v1/route`. Do not make it part of a client's fixed headers, or
   every later call is taken for a repetition of the first.
 
+## Skill for coding agents
+
+[`skills/loom-proxy`](skills/loom-proxy/SKILL.md) is an [Agent Skill](https://agentskills.io): instructions that a
+coding agent loads when a task calls for them. It covers putting an API behind Loom, moving a project's calls over,
+offering operations as tools and finding out why a call fails. It also tells the agent to keep your keys out of the
+conversation.
+
+Download [loom-proxy.zip](https://github.com/R-zin/Loom/raw/main/website/loom-proxy.zip), here or on the website, and
+unpack it into `~/.claude/skills` for Claude Code, or into `~/.agents/skills` for Codex, GitHub Copilot, Gemini CLI and
+OpenCode:
+
+```sh
+mkdir -p ~/.claude/skills && unzip loom-proxy.zip -d ~/.claude/skills
+```
+
+To share the skill with everyone who works on a project, unpack it into the project's own `.claude/skills` or
+`.agents/skills` instead. Or have it put in place for every agent you use:
+
+```sh
+npx skills add R-zin/Loom
+```
+
+This runs an [installer by Vercel](https://github.com/vercel-labs/skills), which reports anonymous usage data unless you
+set `DISABLE_TELEMETRY=1`.
+
+Then tell your agent what you need, for example: "Set up Loom for this project and move our API calls over to it."
+
 ## Routing and rate limits
 
 Set these in a service's `policy`:
@@ -451,12 +479,14 @@ exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 make            # lint, test with the race detector, build into bin/
 make up smoke   # start the stack and test it from the outside
 make test-web   # test the console and the website in a browser; the Makefile says what this needs
+make skill      # pack the skill for coding agents again after a change to it
 go test ./test/e2e -run xxx -bench .
 ```
 
 Tests run against PostgreSQL too if `LOOM_TEST_POSTGRES_URL` is set. `test/e2e` runs the real application
 against `internal/mockupstream`, an API that limits each key and records every request that ignores a
-`Retry-After`.
+`Retry-After`. It also runs the commands of the skill in `skills/loom-proxy`, except those that install or start Loom,
+and compares the skill's reference with the code, so a change to the API may need one there too.
 
 As a reference point, the benchmarks above handle about 20,000 requests or 10,000 tool calls per second on
 4 cores at 2.3 GHz, with the client, Loom and the fake upstream sharing the machine.

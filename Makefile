@@ -1,4 +1,4 @@
-.PHONY: all build test test-web lint fmt env up smoke down
+.PHONY: all build test test-web skill lint fmt env up smoke down
 all: lint test build
 
 build:
@@ -11,6 +11,10 @@ test:
 #   cd test/web && npm ci && npx playwright install chromium
 test-web: build
 	node --test internal/console/*_test.mjs test/web/*_test.mjs
+
+# The skill for coding agents, as the website offers it. Run this after a change.
+skill:
+	go test ./test/e2e -run TestSkillDownload -update
 
 lint:
 	golangci-lint run

@@ -4,7 +4,8 @@
 
 const STEPS = 120; // per second
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
-export const still = () => quiet.matches;
+let calm = quiet.matches; // Chrome does not report a change that somebody has read before
+export const still = () => calm;
 
 const stages = new Set();
 const moving = new Set();
@@ -24,7 +25,13 @@ addEventListener('pointermove', (e) => {
 const leave = () => Object.assign(hand, nowhere);
 for (const gone of ['pointercancel', 'blur']) addEventListener(gone, leave);
 document.documentElement.addEventListener('pointerleave', leave);
-quiet.addEventListener('change', () => stages.forEach((s) => s.change()));
+quiet.addEventListener('change', () => {
+  calm = quiet.matches;
+  for (const s of stages) {
+    s.show(s.visible);
+    s.change();
+  }
+});
 
 function run(now) {
   due += (Math.min(now - before, 60) / 1000) * STEPS;
@@ -88,10 +95,6 @@ export class Stage {
 
   move(steps) {
     if (!this.ready) return;
-    if (still()) {
-      moving.delete(this);
-      return;
-    }
     const box = this.canvas.getBoundingClientRect();
     const near = { dx: hand.dx / steps, dy: hand.dy / steps };
     let alive = false;

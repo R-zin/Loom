@@ -5,7 +5,8 @@ const POINTS = 49;
 const HALF = 60; // the edge can swing this far, in pixels
 
 // edge makes the line between two parts of the page a thread: it can be
-// plucked, and the colors on both sides follow.
+// plucked, and the colors on both sides follow. It returns a function that tells
+// how far the thread is from its place at some x.
 export function edge(section) {
   const canvas = document.createElement('canvas');
   canvas.className = 'edge';
@@ -45,4 +46,5 @@ export function edge(section) {
       }
     },
   });
+  return (x) => (step ? thread.y[Math.round((x / thread.tail.x) * (POINTS - 1))] - HALF : 0);
 }

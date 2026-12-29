@@ -1,5 +1,6 @@
 import { cases } from './cases.js';
 import { copy } from './copy.js';
+import { Deck } from './deck.js';
 import { edge } from './edge.js';
 import { foot } from './foot.js';
 import { Hero } from './hero.js';
@@ -25,5 +26,6 @@ new Punch(find('.punch'));
 cases(find('.cases'));
 new Rings(find('.rings'));
 for (const part of ['.watch', '.cases', '.agents', '.run']) edge(find(part));
+new Deck(find('.deck'), find('.skill [download]'), edge(find('.skill')));
 foot(find('footer'), traffic);
 setInterval(() => traffic.request(Date.now()), BEAT);

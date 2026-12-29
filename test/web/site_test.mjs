@@ -5,7 +5,7 @@ import { open, tooWide, website } from './browser.mjs';
 
 const files = new URL('../../website/', import.meta.url);
 const site = await website();
-const sections = ['.hero', '.watch', '.schema', '.cases', '.agents', '.run', 'footer'];
+const sections = ['.hero', '.watch', '.schema', '.cases', '.agents', '.skill', '.run', 'footer'];
 
 // picture returns what a canvas shows, to compare it with a later one.
 const picture = (page, selector) => page.locator(selector).first().evaluate((c) => c.toDataURL());
@@ -19,10 +19,11 @@ test('scripts are fetched ahead, and the preview image is there', async () => {
 });
 
 test('every section comes alive', async (t) => {
-  const page = await open(t, site);
+  // Limits only hit key-1 this way. The row of a key without any would stand still.
+  const page = await open(t, site, { prepare: () => { Math.random = () => 0; } });
   await page.locator('.hero .cloth.woven, .hero .cloth.plain').waitFor();
   for (const section of sections) await page.locator(section).scrollIntoViewIfNeeded();
-  for (const drawing of ['.threads', '.row canvas', '.punch canvas', '.case canvas', '.rings canvas']) {
+  for (const drawing of ['.threads', '.row canvas', '.punch canvas', '.case canvas', '.rings canvas', '.deck canvas']) {
     await page.locator(drawing).first().scrollIntoViewIfNeeded();
     const before = await picture(page, drawing);
     await page.waitForFunction(([selector, old]) => document.querySelector(selector).toDataURL() !== old, [drawing, before]);
@@ -53,6 +54,77 @@ test('a value that breaks the schema stops the request', async (t) => {
   assert.match(await answer.innerText(), /^Sent to the provider/);
 });
 
+test('the skill can be downloaded', async (t) => {
+  const page = await open(t, site);
+  const link = page.getByRole('link', { name: 'Download the skill' });
+  await link.scrollIntoViewIfNeeded();
+  const chain = await page.waitForSelector('.deck li:first-child a[style*="opacity: 1"]');
+  const hangs = (await chain.boundingBox()).y;
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  assert.equal(download.suggestedFilename(), 'loom-proxy.zip');
+  assert.deepEqual(await readFile(await download.path()), await readFile(new URL('loom-proxy.zip', files)));
+  // The chain falls, and another one is let down.
+  await page.waitForFunction(([card, y]) => card.getBoundingClientRect().y > y + 300, [chain, hangs]);
+  await page.waitForFunction(([card, y]) => Math.abs(card.getBoundingClientRect().y - y) < 20, [chain, hangs]);
+});
+
+test('each card is a chapter of the skill', async () => {
+  const html = await readFile(new URL('index.html', files), 'utf8');
+  const skill = await readFile(new URL('../../skills/loom-proxy/SKILL.md', import.meta.url), 'utf8');
+  const cards = [...html.matchAll(/<li><a href="[^"]+\/main\/skills\/loom-proxy\/SKILL\.md#([^"]+)">([^<]+)</g)].map((m) => [m[1], m[2]]);
+  const chapters = [...skill.matchAll(/^## (.+)$/gm)].map((m) => [m[1].toLowerCase().replaceAll(' ', '-'), m[1]]);
+  assert.deepEqual(cards, chapters);
+});
+
+test('the holes of a card are its letters', async (t) => {
+  const page = await open(t, site, { reducedMotion: 'reduce' });
+  await page.locator('.deck a[style*="opacity: 1"]').first().waitFor();
+  const cards = await page.evaluate(() => {
+    const canvas = document.querySelector('.deck canvas');
+    const origin = canvas.getBoundingClientRect();
+    return [...document.querySelectorAll('.deck a')].map((link) => {
+      const box = link.getBoundingClientRect();
+      const pitch = box.width / 44;
+      const open = (column, row) => {
+        const at = [box.left - origin.left + (column + 4.5) * pitch, box.top - origin.top + (row + 4.1) * pitch];
+        return canvas.getContext('2d').getImageData(...at, 1, 1).data[3] === 0;
+      };
+      const codes = Array.from({ length: 36 }, (_, column) => [0, 1, 2, 3, 4, 5, 6].reduce((code, row) => 2 * code + open(column, row), 0));
+      return { text: link.textContent, holes: String.fromCharCode(...codes.filter(Boolean)) };
+    });
+  });
+  assert.equal(cards.length, 7);
+  for (const { text, holes } of cards) assert.equal(holes, text);
+});
+
+test('a card can be pulled without following its link', async (t) => {
+  const page = await open(t, site, { viewport: { width: 390, height: 844 } });
+  const card = page.getByRole('link', { name: 'Offer it to AI agents' });
+  await card.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('.deck li:last-child a').style.opacity === '1');
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    window.followed = [];
+    addEventListener('click', (e) => {
+      window.followed.push(!e.defaultPrevented);
+      e.preventDefault();
+    });
+  });
+  const box = await card.boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 160, y, { steps: 12 });
+  await page.waitForFunction(([link, from]) => link.getBoundingClientRect().x > from + 60, [await card.elementHandle(), box.x]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'the page is as wide as before');
+  await page.mouse.up();
+  await page.waitForFunction(([link, from]) => link.getBoundingClientRect().x < from + 10, [await card.elementHandle(), box.x]);
+  await card.press('Enter');
+  // It still swings a little, so Playwright would wait for it to stop.
+  await page.mouse.click(x, y);
+  assert.deepEqual(await page.evaluate(() => window.followed), [false, true, true], 'pulled, pressed, clicked');
+});
+
 test('commands can be copied', async (t) => {
   const page = await open(t, site, { permissions: ['clipboard-read', 'clipboard-write'] });
   const command = page.locator('.command', { hasText: 'make up' });
@@ -66,7 +138,7 @@ test('everything can be reached and used with the keyboard', async (t) => {
   // By number, as the text of a control may change on the way.
   const count = await page.locator('a[href], button').evaluateAll((all) => all.map((e, i) => { e.dataset.number = i; }).length);
   const reached = new Set();
-  for (let steps = 0; reached.size < count && steps < 50; steps++) {
+  for (let steps = 0; reached.size < count && steps < 70; steps++) {
     await page.keyboard.press('Tab');
     const [number, outline, text] = await page.evaluate(() => {
       const at = document.activeElement;
@@ -107,13 +179,29 @@ test('the words of a key keep clear of its thread', async (t) => {
 test('nothing moves by itself for those who asked for that', async (t) => {
   const page = await open(t, site, { reducedMotion: 'reduce' });
   await page.locator('.hero .cloth.woven, .hero .cloth.plain').waitFor();
-  for (const drawing of ['.punch canvas', '.case canvas', '.rings canvas']) {
+  for (const drawing of ['.punch canvas', '.case canvas', '.rings canvas', '.deck canvas']) {
     await page.locator(drawing).first().scrollIntoViewIfNeeded();
     await page.waitForTimeout(200);
     const before = await picture(page, drawing);
     await page.waitForTimeout(400);
     assert.equal(await picture(page, drawing), before, drawing);
   }
+  assert.equal(await page.getByText('Pull a card.').isVisible(), false, 'as it would not move');
+});
+
+test('motion can be switched off and on while the page is open', async (t) => {
+  const page = await open(t, site);
+  const folded = (n) => page.waitForFunction((n) => [...document.querySelectorAll('.deck a')]
+    .filter((a) => a.getBoundingClientRect().height < a.offsetHeight - 1).length === n, n);
+  await page.locator('.deck').scrollIntoViewIfNeeded();
+  await folded(7); // the chain is only just coming down
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await folded(0);
+  const before = await picture(page, '.deck canvas');
+  await page.waitForTimeout(400);
+  assert.equal(await picture(page, '.deck canvas'), before);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForFunction((old) => document.querySelector('.deck canvas').toDataURL() !== old, before);
 });
 
 test('a quick swipe plucks a thread', async (t) => {
@@ -199,4 +287,5 @@ test('the page can be read without scripts', async (t) => {
   const title = page.getByRole('heading', { level: 1 });
   assert.equal(await title.innerText(), 'One key fails.\nNobody notices.');
   assert.equal(await page.getByText('Cut a thread.').isVisible(), false, 'as nothing would happen');
+  for (const name of ['Download the skill', 'Put an API behind Loom']) assert.ok(await page.getByRole('link', { name }).isVisible(), name);
 });
