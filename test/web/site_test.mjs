@@ -19,7 +19,8 @@ test('scripts are fetched ahead, and the preview image is there', async () => {
 });
 
 test('every section comes alive', async (t) => {
-  const page = await open(t, site);
+  // Limits only hit key-1 this way. The row of a key without any would stand still.
+  const page = await open(t, site, { prepare: () => { Math.random = () => 0; } });
   await page.locator('.hero .cloth.woven, .hero .cloth.plain').waitFor();
   for (const section of sections) await page.locator(section).scrollIntoViewIfNeeded();
   for (const drawing of ['.threads', '.row canvas', '.punch canvas', '.case canvas', '.rings canvas']) {

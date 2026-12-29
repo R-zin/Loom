@@ -106,6 +106,7 @@ export async function open(t, url, { expect = /^$/, session = {}, prepare = () =
   page.on('request', (r) => r.url().startsWith(new URL(url).origin) || problems.push(`a request to ${r.url()}`));
   t.after(async () => {
     await context.close();
+    problems.forEach((problem) => t.diagnostic(problem)); // for a test that has failed already
     assert.deepEqual(problems, []);
   });
   await page.addInitScript((values) => {
