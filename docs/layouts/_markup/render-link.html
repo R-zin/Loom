@@ -1,0 +1,26 @@
+{{- /* Links between pages name the file, as in [quotas](../guides/keys.md#quotas), so they work on GitHub as well.
+       A page or heading that does not exist stops the build. The preview only warns. */ -}}
+{{- $url := urls.Parse .Destination -}}
+{{- $to := .Destination -}}
+{{- $missing := false -}}
+{{- if not $url.IsAbs -}}
+  {{- $page := .PageInner -}}
+  {{- if strings.HasSuffix $url.Path ".md" -}}
+    {{- $page = .PageInner.GetPage $url.Path -}}
+  {{- end -}}
+  {{- if not $page -}}
+    {{- $missing = true -}}
+  {{- else -}}
+    {{- $to = $page.RelPermalink -}}
+    {{- with $url.Fragment -}}
+      {{- $missing = not ($page.Fragments.Identifiers.Contains .) -}}
+      {{- $to = print (cond (eq $page $.PageInner) "" $to) "#" . -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if $missing -}}
+  {{- $what := printf "%s has a dead link to %s" .PageInner.File.Path .Destination -}}
+  {{- if hugo.IsServer }}{{ warnf "%s" $what }}{{ else }}{{ errorf "%s" $what }}{{ end -}}
+{{- end -}}
+<a href="{{ $to | safeURL }}">{{ .Text }}</a>
+{{- /**/ -}}

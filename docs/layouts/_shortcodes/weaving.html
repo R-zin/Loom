@@ -1,0 +1,19 @@
+{{- /* A table of requests, one per line: label | keys tried | keys at rest | what the caller gets.
+       {{< weaving keys="key-1 key-2 key-3" caption="…" >}} */ -}}
+{{- $names := split (.Get "keys") " " -}}
+{{- $rows := slice -}}
+{{- $told := slice -}}
+{{- range split (strings.TrimSpace .Inner) "\n" -}}
+  {{- $c := apply (split . "|") "strings.TrimSpace" "." -}}
+  {{- $tried := slice }}{{ range findRE `\d+` (index $c 1) }}{{ $tried = $tried | append (int .) }}{{ end -}}
+  {{- $rest := slice }}{{ range findRE `\d+` (index $c 2) }}{{ $rest = $rest | append (int .) }}{{ end -}}
+  {{- $rows = $rows | append (dict "label" (index $c 0) "tried" $tried "rest" $rest "note" (index $c 3)) -}}
+  {{- $signed := index $names (sub (index $tried (sub (len $tried) 1)) 1) -}}
+  {{- $told = $told | append (printf "Request %s: %s%s." (index $c 0) $signed (cond (gt (len $tried) 1) (printf ", after %s refused it" (index $names (sub (index $tried 0) 1))) "")) -}}
+{{- end -}}
+{{- $at := slice }}{{ range $i, $n := $names }}{{ $at = $at | append (add 26 (mul $i (div 54.0 (sub (len $names) 1)))) }}{{ end -}}
+<figure>
+{{ partial "weaving.html" (dict "from" 14 "to" 90 "at" $at "names" $names "rows" $rows) }}
+<p class="sr">{{ delimit $told " " }}</p>
+<figcaption>{{ .Get "caption" | markdownify }}</figcaption>
+</figure>

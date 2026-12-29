@@ -7,3 +7,6 @@
 coverage.out
 node_modules/
 .vercel
+/docs/public/
+/docs/resources/
+.hugo_build.lock

@@ -1,0 +1,13 @@
+{{- /* On a phone every row becomes a block, so each cell knows its column. */ -}}
+{{- $names := slice -}}
+{{- range .THead }}{{ range . }}{{ $names = $names | append (.Text | plainify) }}{{ end }}{{ end -}}
+<table role="table"{{ with .Attributes.class }} class="{{ . }}"{{ end }}>
+<thead role="rowgroup">
+{{- range .THead }}<tr role="row">{{ range . }}<th role="columnheader"{{ if not (.Text | plainify) }} aria-label="Meaning"{{ end }}>{{ .Text }}</th>{{ end }}</tr>{{ end -}}
+</thead>
+<tbody role="rowgroup">
+{{- range .TBody }}
+<tr role="row">{{ range $i, $cell := . }}<td role="cell"{{ with index $names $i }} data-name="{{ . }}"{{ end }}>{{ $cell.Text }}</td>{{ end }}</tr>
+{{- end }}
+</tbody>
+</table>

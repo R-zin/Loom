@@ -1,0 +1,22 @@
+{{ define "main" }}
+<div class="home">
+  <header>
+    <h1>{{ .Title }}</h1>
+    {{ .Content }}
+  </header>
+  {{- range site.Sections.ByWeight }}
+  <section>
+    <svg class="swatch {{ .Params.weave }}" aria-hidden="true"><rect class="bare" width="100%" height="100%" fill="url(#warp)"/><rect class="cloth" y="16" width="100%" fill="url(#{{ .Params.weave }})"/></svg>
+    <div>
+      <h2><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
+      <p>{{ .Description | markdownify }}</p>
+      <ul>
+      {{- range .RegularPages.ByWeight }}
+        <li><a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a></li>
+      {{- end }}
+      </ul>
+    </div>
+  </section>
+  {{- end }}
+</div>
+{{ end }}

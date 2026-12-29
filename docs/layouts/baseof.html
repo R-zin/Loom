@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{{- if not hugo.IsServer }}
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
+{{- end }}
+<meta name="color-scheme" content="light dark">
+<title>{{ if .IsHome }}{{ .Title }}{{ else }}{{ .Title }} · Loom{{ end }}</title>
+{{- $about := .Description | default site.Params.description }}
+<meta name="description" content="{{ $about }}">
+<link rel="canonical" href="{{ .Permalink }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ .Title }}">
+<meta property="og:description" content="{{ $about }}">
+<meta property="og:image" content="https://raw.githubusercontent.com/R-zin/Loom/main/website/preview.png">
+<meta property="og:image:alt" content="The words One key fails, nobody notices, woven into blue cloth.">
+<link rel="icon" href="{{ "icon.svg" | relURL }}" type="image/svg+xml">
+<link rel="preload" href="{{ "fonts/familjen-grotesk.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
+{{- with resources.Get "css/docs.css" | minify | fingerprint }}
+<link rel="stylesheet" href="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}">
+{{- end }}
+{{- with resources.Get "js/main.js" | js.Build (dict "minify" true "format" "esm" "target" "es2022") | fingerprint }}
+<script type="module" src="{{ .RelPermalink }}" integrity="{{ .Data.Integrity }}"></script>
+{{- end }}
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+{{ partialCached "weaves.html" . }}
+<header class="top">
+  <a class="mark" href="{{ site.Home.RelPermalink }}" aria-label="Loom documentation">{{ partial "mark.html" . }}</a>
+  <button type="button" data-search>Search</button>
+  <button type="button" popovertarget="rail">Menu</button>
+</header>
+{{ partial "rail.html" . }}
+<main id="content" tabindex="-1">
+{{ block "main" . }}{{ end }}
+</main>
+{{ partial "search.html" . }}
+<p class="sr" id="said" role="status"></p>
+</body>
+</html>

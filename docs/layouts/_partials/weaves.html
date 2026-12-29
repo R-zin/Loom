@@ -1,0 +1,13 @@
+{{- /* The weaves as patterns, for the swatches and tiles of the page to refer to. */ -}}
+<svg class="defs" width="0" height="0" aria-hidden="true"><defs>
+<pattern id="warp" width="8" height="8" patternUnits="userSpaceOnUse"><rect class="warp" x="1" width="6" height="8"/></pattern>
+{{- range $name, $rows := hugo.Data.weaves }}
+{{- $size := mul 8 (len $rows) }}
+<pattern id="{{ $name }}" width="{{ $size }}" height="{{ $size }}" patternUnits="userSpaceOnUse">
+{{- range $y, $row := $rows }}{{ range $x, $up := split $row "" }}
+{{- $warp := printf `<rect class="warp" x="%d" y="%d" width="6" height="8"/>` (add 1 (mul 8 $x)) (mul 8 $y) }}
+{{- $weft := printf `<rect class="weft" x="%d" y="%d" width="8" height="6"/>` (mul 8 $x) (add 1 (mul 8 $y)) }}
+{{- cond (eq $up "1") (print $weft $warp) (print $warp $weft) | safeHTML }}
+{{- end }}{{ end }}</pattern>
+{{- end }}
+</defs></svg>

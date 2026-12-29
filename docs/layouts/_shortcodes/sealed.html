@@ -1,0 +1,20 @@
+{{- /* How keys are encrypted: a data key for each of them, one master key for all. */ -}}
+<figure>
+<svg class="weaving" width="100%" height="164" aria-hidden="true">
+<text x="0" y="15">In the database</text>
+<text x="100%" y="15" text-anchor="end">Where Loom runs</text>
+{{- range $i, $name := slice "key-1" "key-2" "key-3" }}
+{{- $y := add 47 (mul 34 $i) }}
+<text x="0" y="{{ add $y 5 }}">{{ $name }}</text>
+<line class="request" x1="16%" x2="100%" y1="{{ $y }}" y2="{{ $y }}"/>
+<line class="ground" x1="38%" x2="38%" y1="{{ sub $y 11 }}" y2="{{ add $y 11 }}"/>
+<line class="key" x1="38%" x2="38%" y1="{{ sub $y 11 }}" y2="{{ add $y 11 }}"/>
+{{- end }}
+<line class="ground" x1="80%" x2="80%" y1="30" y2="132"/>
+<line class="key" x1="80%" x2="80%" y1="30" y2="132"/>
+<line class="edge" x1="60%" x2="60%" y1="2" y2="162"/>
+<text x="38%" y="157" text-anchor="middle">data keys</text>
+<text x="80%" y="157" text-anchor="middle">master key</text>
+</svg>
+<figcaption>Every key is encrypted with a data key of its own, and every data key with the master key, which the database never sees.</figcaption>
+</figure>
