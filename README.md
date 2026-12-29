@@ -485,8 +485,8 @@ go test ./test/e2e -run xxx -bench .
 
 Tests run against PostgreSQL too if `LOOM_TEST_POSTGRES_URL` is set. `test/e2e` runs the real application
 against `internal/mockupstream`, an API that limits each key and records every request that ignores a
-`Retry-After`. It also runs what the skill in `skills/loom-proxy` tells agents to run, and compares the skill's
-reference with the code, so a change to the API may need one there too.
+`Retry-After`. It also runs the commands of the skill in `skills/loom-proxy`, except those that install or start Loom,
+and compares the skill's reference with the code, so a change to the API may need one there too.
 
 As a reference point, the benchmarks above handle about 20,000 requests or 10,000 tool calls per second on
 4 cores at 2.3 GHz, with the client, Loom and the fake upstream sharing the machine.
