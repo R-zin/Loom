@@ -189,6 +189,21 @@ test('nothing moves by itself for those who asked for that', async (t) => {
   assert.equal(await page.getByText('Pull a card.').isVisible(), false, 'as it would not move');
 });
 
+test('motion can be switched off and on while the page is open', async (t) => {
+  const page = await open(t, site);
+  const folded = (n) => page.waitForFunction((n) => [...document.querySelectorAll('.deck a')]
+    .filter((a) => a.getBoundingClientRect().height < a.offsetHeight - 1).length === n, n);
+  await page.locator('.deck').scrollIntoViewIfNeeded();
+  await folded(7); // the chain is only just coming down
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await folded(0);
+  const before = await picture(page, '.deck canvas');
+  await page.waitForTimeout(400);
+  assert.equal(await picture(page, '.deck canvas'), before);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForFunction((old) => document.querySelector('.deck canvas').toDataURL() !== old, before);
+});
+
 test('a quick swipe plucks a thread', async (t) => {
   // Limits only hit key-3 this way, so that the thread of key-1 stays taut.
   const page = await open(t, site, { prepare: () => { Math.random = () => 0.9; } });
