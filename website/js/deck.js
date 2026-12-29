@@ -149,15 +149,19 @@ export class Deck {
     this.light = { card: this.cards[0], column: -30 };
   }
 
-  // drop lets go of the chain. It lands on the edge of the window or the section.
+  // drop lets go of the chain. It lands on the edge of the window or the section,
+  // but for the part that hangs below that edge already.
   drop() {
     if (!this.shown || !this.stage.visible || this.falling || still()) return;
     const { top } = this.stage.canvas.getBoundingClientRect();
-    this.floor = Math.min(this.stage.height, Math.max(innerHeight - top, ABOVE + 150)) - 6;
+    this.floor = Math.min(this.stage.height, innerHeight - top) - 6;
     this.falling = 1;
     this.held = null;
-    // Every other fold goes to the front.
-    this.points.forEach((point, i) => { point.pz += (i + 2) % 8 < 4 ? 0.5 : -0.5; });
+    this.points.forEach((point, i) => {
+      point.below = point.y > this.floor;
+      point.pz += (i + 2) % 8 < 4 ? 0.5 : -0.5; // every other fold goes to the front
+    });
+    this.landing = this.cards.filter(({ points: [upper] }) => !upper.below).length;
   }
 
   tick(hand) {
@@ -218,9 +222,9 @@ export class Deck {
       join(a, d, slant);
       join(b, c, slant);
       if (!falling) return;
-      const floor = this.floor - THICK * (cards.length - 1 - i);
+      const floor = this.floor - THICK * (this.landing - 1 - i);
       for (const p of [a, b, c, d]) {
-        if (p.y < floor) continue;
+        if (p.below || p.y < floor) continue;
         p.y = floor;
         p.px += (p.x - p.px) * 0.2;
         p.pz += (p.z - p.pz) * 0.02;
