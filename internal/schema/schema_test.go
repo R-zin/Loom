@@ -21,6 +21,12 @@ func compile(t *testing.T, s string) *Validator {
 	if err != nil {
 		t.Fatalf("compile %s: %v", s, err)
 	}
+	t.Cleanup(func() {
+		// Copies may still be in the making, on budgets that the next test changes.
+		for range cap(v.ready) - len(v.spare) {
+			<-v.ready
+		}
+	})
 	return v
 }
 
