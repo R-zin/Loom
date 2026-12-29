@@ -1,5 +1,6 @@
-// What the browser tests share: the website as Vercel serves it, a Loom with a
-// fake API behind it, and pages that fail a test if something goes wrong in them.
+// What the browser tests share: the website as Vercel serves it, the documentation
+// as GitHub Pages does, a Loom with a fake API behind it, and pages that fail a
+// test if something goes wrong in them.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -17,7 +18,7 @@ const browser = await chromium.launch();
 after(() => browser.close());
 
 const types = {
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.zip': 'application/zip',
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.zip': 'application/zip',
 };
 
 async function listen(handler) {
@@ -26,26 +27,34 @@ async function listen(handler) {
   return [server, `127.0.0.1:${server.address().port}`];
 }
 
-// website serves website/ as Vercel does: with the headers that vercel.json asks
-// for, and with 404.html for what does not exist.
-export async function website() {
-  const { headers } = JSON.parse(await readFile(new URL('vercel.json', root), 'utf8'));
+// serve offers a folder below a path as static hosts do, with 404.html for what
+// does not exist.
+async function serve(folder, base, headers = () => []) {
+  const file = (name) => readFile(new URL(folder + name, root));
   const [server, address] = await listen(async (req, res) => {
-    const path = new URL(req.url, 'http://site').pathname.replace(/\/$/, '/index.html');
-    for (const rule of headers.filter((h) => new RegExp(`^${h.source}$`).test(path))) {
-      for (const { key, value } of rule.headers) res.setHeader(key, value);
-    }
-    const file = (name) => readFile(new URL(`website${name}`, root));
-    const body = await file(path).catch(() => null);
+    const { pathname } = new URL(req.url, 'http://site');
+    const path = pathname.startsWith(base) && pathname.slice(base.length).replace(/(^|\/)$/, '$1index.html');
+    for (const { key, value } of headers(pathname)) res.setHeader(key, value);
+    const body = path && await file(path).catch(() => null);
     const type = types[body ? extname(path) : '.html'] ?? 'text/plain';
-    res.writeHead(body ? 200 : 404, { 'Content-Type': type }).end(body ?? await file('/404.html'));
+    res.writeHead(body ? 200 : 404, { 'Content-Type': type }).end(body ?? await file('404.html'));
   });
   after(() => {
     server.close();
     server.closeAllConnections();
   });
-  return `http://${address}/`;
+  return `http://${address}${base}`;
 }
+
+// website serves website/ as Vercel does, with the headers that vercel.json
+// asks for.
+export async function website() {
+  const { headers } = JSON.parse(await readFile(new URL('vercel.json', root), 'utf8'));
+  return serve('website/', '/', (path) => headers.filter((h) => new RegExp(`^${h.source}$`).test(path)).flatMap((rule) => rule.headers));
+}
+
+// docs serves what `make docs` has built, at the path that it has on GitHub.
+export const docs = () => serve('docs/public/', '/Loom/');
 
 function start(name, args, env) {
   const child = spawn(fileURLToPath(new URL(`bin/${name}`, root)), args, { env, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -101,7 +110,7 @@ export async function open(t, url, { expect = /^$/, session = {}, prepare = () =
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   const problems = [];
-  page.on('pageerror', (err) => problems.push(err.stack));
+  page.on('pageerror', (err) => problems.push(err.stack || `${err.name}: ${err.message}`));
   page.on('console', (m) => m.type() === 'error' && !expect.test(m.text()) && problems.push(m.text()));
   page.on('request', (r) => r.url().startsWith(new URL(url).origin) || problems.push(`a request to ${r.url()}`));
   t.after(async () => {

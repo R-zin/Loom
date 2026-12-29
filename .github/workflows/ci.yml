@@ -56,7 +56,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
-        with: { go-version: stable }
+        with:
+          go-version: stable
+          cache-dependency-path: | # Makefile names the version of Hugo, which takes a minute to build
+            go.sum
+            Makefile
       - uses: actions/setup-node@v6
         with: { node-version: 22 }
       - run: npm ci && npx playwright install --with-deps --only-shell chromium
