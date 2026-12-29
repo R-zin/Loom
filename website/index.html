@@ -18,6 +18,7 @@
 <link rel="modulepreload" href="js/cases.js">
 <link rel="modulepreload" href="js/cloth.js">
 <link rel="modulepreload" href="js/copy.js">
+<link rel="modulepreload" href="js/deck.js">
 <link rel="modulepreload" href="js/edge.js">
 <link rel="modulepreload" href="js/foot.js">
 <link rel="modulepreload" href="js/fringe.js">
@@ -41,6 +42,7 @@
     <a href="#console">Console</a>
     <a href="#schemas">Schemas</a>
     <a href="#agents">Agents</a>
+    <a href="#skill">Skill</a>
     <a href="https://github.com/R-zin/Loom">GitHub</a>
   </nav>
 </header>
@@ -148,6 +150,32 @@
   <div class="connect">
     <p>Connect Claude Code, or any other MCP client:</p>
     <div class="command"><code>claude mcp add --transport http loom $LOOM/mcp --header "Authorization: Bearer $AGENT"</code></div>
+  </div>
+</section>
+
+<section class="skill" id="skill">
+  <div class="words">
+    <h2>Teach your coding agent Loom</h2>
+    <p>This skill shows coding agents how to put an API behind Loom, move your code over and find out why a call fails. It also tells them to keep your keys out of the chat. <strong>Pull a card.</strong></p>
+    <p class="actions"><a class="button" href="loom-proxy.zip" download>Download the skill</a> <a href="https://github.com/R-zin/Loom/tree/main/skills/loom-proxy">Read it first</a></p>
+  </div>
+  <div class="connect">
+    <p>Unpack it into <code>~/.claude/skills</code> for Claude Code, or into <code>~/.agents/skills</code> for Codex, GitHub Copilot, Gemini CLI and OpenCode. Or have it put in place for every agent you use:</p>
+    <div class="command"><code>npx skills add R-zin/Loom</code></div>
+    <p>Then tell your agent what you need:</p>
+    <div class="command"><code>Set up Loom for this project and move our API calls over to it.</code></div>
+  </div>
+  <div class="deck">
+    <canvas aria-hidden="true"></canvas>
+    <ol aria-label="Chapters of the skill">
+      <li><a href="https://github.com/R-zin/Loom/blob/main/skills/loom-proxy/SKILL.md#keep-secrets-out-of-the-conversation">Keep secrets out of the conversation</a></li>
+      <li><a href="https://github.com/R-zin/Loom/blob/main/skills/loom-proxy/SKILL.md#connect">Connect</a></li>
+      <li><a href="https://github.com/R-zin/Loom/blob/main/skills/loom-proxy/SKILL.md#put-an-api-behind-loom">Put an API behind Loom</a></li>
+      <li><a href="https://github.com/R-zin/Loom/blob/main/skills/loom-proxy/SKILL.md#call-it-from-code">Call it from code</a></li>
+      <li><a href="https://github.com/R-zin/Loom/blob/main/skills/loom-proxy/SKILL.md#offer-it-to-ai-agents">Offer it to AI agents</a></li>
+      <li><a href="https://github.com/R-zin/Loom/blob/main/skills/loom-proxy/SKILL.md#when-a-call-fails">When a call fails</a></li>
+      <li><a href="https://github.com/R-zin/Loom/blob/main/skills/loom-proxy/SKILL.md#easy-to-get-wrong">Easy to get wrong</a></li>
+    </ol>
   </div>
 </section>
 

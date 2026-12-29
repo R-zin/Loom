@@ -151,6 +151,7 @@ main > section:not(.hero) { padding-block: var(--gap); }
 .schema { padding-top: 0 !important; }
 .cases { background: var(--sapphire); color: var(--paper); }
 .agents { background: var(--deep); color: var(--paper); }
+.skill { background: var(--spruce); color: var(--paper); }
 .run, footer { background: var(--night); color: var(--paper); }
 
 /* Console */
@@ -204,6 +205,24 @@ main > section:not(.hero) { padding-block: var(--gap); }
 .command button { flex: none; min-width: 5.4rem; min-height: 44px; padding: 0 14px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--paper) 14%, transparent); font-weight: 600; font-size: 1rem; cursor: pointer; }
 .command button:hover { background: color-mix(in srgb, var(--paper) 26%, transparent); }
 
+/* Skill. The chain of cards hangs from the edge of the section to its end. */
+.skill { display: grid; grid-template: auto 1fr / minmax(0, 1.25fr) minmax(0, 1fr); column-gap: clamp(40px, 7vw, 120px); padding-inline: var(--gutter); overflow-x: clip; }
+.skill .words, .skill .connect { padding-inline: 0; }
+.skill .command + p { margin-top: 28px; }
+.skill .command:last-child code { white-space: normal; }
+.skill .button { background: var(--haze); color: var(--night); }
+.skill .button:hover { background: var(--paper); }
+.deck { grid-area: 1 / 2 / 3; position: relative; z-index: 3; margin-block: calc(-1 * var(--gap)); container-type: inline-size; }
+.deck canvas { position: absolute; top: -60px; left: -50%; width: calc(150% + var(--gutter)); height: calc(100% + 60px); pointer-events: none; }
+/* A letter is .5625em wide, and so is a column of holes: 44 of them make a card. */
+.deck ol { overflow-y: clip; padding: 88px 0 64px; font: 600 min(1rem, 100cqw / 24.75)/1.125 "Reddit Mono", ui-monospace, monospace; }
+.deck li + li { margin-top: .73em; }
+.deck a { position: relative; display: block; width: 24.75em; height: 6.6375em; padding: .5625em 2.25em; transform-origin: 0 0; border-radius: .3em; background: var(--haze); color: var(--night); text-decoration: none; touch-action: pan-y; }
+.deck.drawn a { background: none; opacity: 0; }
+.deck a:hover { text-decoration: underline 2px; text-underline-offset: .2em; }
+.deck a:focus-visible { outline-color: var(--paper); }
+.deck.held a { cursor: grabbing; }
+
 /* Run */
 .run { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 56px clamp(40px, 7vw, 120px); padding-inline: var(--gutter); }
 .run .words { grid-column: 1 / -1; padding: 0; }
@@ -246,6 +265,9 @@ footer .cloth svg { width: 94%; margin: 2% 3%; color: var(--haze); }
   .answer { grid-column: 1; margin-top: 64px; min-height: 9rem; }
   .call { font-size: .9375rem; }
   .case { grid-template-columns: 1fr; padding-bottom: 122px; }
+  .skill { grid-template: none / minmax(0, 1fr); }
+  .deck { grid-area: auto; margin-top: 0; }
+  .deck ol { padding-top: 56px; }
   .run { grid-template-columns: minmax(0, 1fr); }
   .steps li { padding-left: 38px; }
 }
@@ -261,9 +283,11 @@ footer .cloth svg { width: 94%; margin: 2% 3%; color: var(--haze); }
 @media (scripting: none) {
   .story strong, .words strong, .cases .words p, .pool { display: none; }
   .case { padding-bottom: 0; cursor: auto; }
+  .deck a { height: auto; }
   .value { text-decoration: none; }
   button { pointer-events: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .skill strong { display: none; }
 }
