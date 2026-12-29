@@ -57,15 +57,39 @@ test('a value that breaks the schema stops the request', async (t) => {
 test('the skill can be downloaded', async (t) => {
   const page = await open(t, site);
   const link = page.getByRole('link', { name: 'Download the skill' });
-  await link.scrollIntoViewIfNeeded();
-  const chain = await page.waitForSelector('.deck li:first-child a[style*="opacity: 1"]');
-  const hangs = (await chain.boundingBox()).y;
   const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
   assert.equal(download.suggestedFilename(), 'loom-proxy.zip');
   assert.deepEqual(await readFile(await download.path()), await readFile(new URL('loom-proxy.zip', files)));
-  // The chain falls, and another one is let down.
-  await page.waitForFunction(([card, y]) => card.getBoundingClientRect().y > y + 300, [chain, hangs]);
-  await page.waitForFunction(([card, y]) => Math.abs(card.getBoundingClientRect().y - y) < 20, [chain, hangs]);
+});
+
+test('the chain falls when the skill is downloaded, and another one is let down', async (t) => {
+  // The first window shows the whole chain, the others only its upper part.
+  const windows = [[1280, 1000, '.skill'], [1280, 600, '.skill'], [390, 844, '.skill .actions']];
+  await Promise.all(windows.map(async ([width, height, top]) => {
+    const page = await open(t, site, { viewport: { width, height } });
+    const hangs = (y) => page.waitForFunction((y) => [...document.querySelectorAll('.deck a')].every((a) => a.style.opacity === '1')
+      && Math.abs(document.querySelector('.deck a').getBoundingClientRect().y - y) < 20, y);
+    await page.locator(top).evaluate((e) => e.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    const place = await page.evaluate(() => document.querySelector('.deck li').getBoundingClientRect().y);
+    await hangs(place);
+    await page.evaluate(() => {
+      window.highest = Infinity;
+      const watch = () => {
+        window.highest = Math.min(window.highest, document.querySelector('.deck a').getBoundingClientRect().y);
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await page.getByRole('link', { name: 'Download the skill' }).click();
+    // Folded up, it lies on the lower edge of the window or the section.
+    await page.waitForFunction(() => {
+      const { y, height } = document.querySelector('.deck a').getBoundingClientRect();
+      const edge = Math.min(innerHeight, document.querySelector('.skill').getBoundingClientRect().bottom);
+      return height < 5 && y > edge - 60 && y < edge;
+    });
+    assert.ok(await page.evaluate(() => window.highest) > place - 20, `it flies up in a window of ${width} by ${height}`);
+    await hangs(place);
+  }));
 });
 
 test('each card is a chapter of the skill', async () => {
