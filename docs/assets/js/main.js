@@ -20,7 +20,12 @@ const scrolls = new ResizeObserver((sizes) => sizes.forEach(({ target }) => {
 }));
 all('.code pre').forEach((pre) => scrolls.observe(pre));
 
-all('.rail [aria-current]').forEach((link) => link.scrollIntoView({ block: 'nearest' }));
+// Shows the current page in the list. scrollIntoView would do that as well, but
+// in some browsers the Tab key then goes on from there instead of from the top.
+all('.rail [aria-current]').forEach((link) => {
+  const rail = link.closest('.rail');
+  rail.scrollTop += Math.max(0, link.getBoundingClientRect().bottom + 24 - rail.getBoundingClientRect().bottom);
+});
 
 // Swatches on the start page are woven when they come into view.
 const seen = new IntersectionObserver((entries) => entries.filter((e) => e.isIntersecting).forEach(({ target }) => {

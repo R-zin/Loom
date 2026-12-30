@@ -167,6 +167,17 @@ test('the calculator divides a limit', async (t) => {
   await quota.getByText('Each process needs at least two requests.').waitFor();
 });
 
+test('the list shows the current page, and the keyboard still starts at the top', async (t) => {
+  const page = await open(t, `${site}reference/commands/`, { viewport: { width: 1280, height: 480 } });
+  const [top, bottom, height] = await page.locator('.rail [aria-current]').evaluate((e) => {
+    const { top, bottom } = e.getBoundingClientRect();
+    return [top, bottom, e.closest('.rail').getBoundingClientRect().bottom];
+  });
+  assert.ok(top > 0 && bottom <= height, `from ${top} to ${bottom} of ${height} pixels`);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Skip to the content');
+});
+
 test('everything can be reached with the keyboard, and shows it', async (t) => {
   const page = await open(t, `${site}guides/keys/`, { viewport: { width: 1440, height: 900 } });
   const count = await page.locator('a[href], button, summary, input, select').evaluateAll((all) => all
