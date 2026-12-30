@@ -1,5 +1,5 @@
 import { h } from './dom.js';
-import { periodOptions } from './logic.js';
+import { divide, periodOptions, total } from './logic.js';
 
 let count = 0;
 
@@ -44,13 +44,23 @@ const kinds = {
     return { controls: input, read: () => (input.value === shown ? f.value : chosen()) };
   },
   limit: (f, id) => {
-    const requests = h('input', { id, type: 'number', min: 1, step: 1, value: f.value?.requests ?? '', placeholder: 'No limit' });
+    // One number stands for the two that Loom keeps. They stay as they are unless
+    // another limit is entered.
+    const shown = f.value && total(f.value);
+    const requests = h('input', { id, type: 'number', min: 1, step: 1, value: shown ?? '', placeholder: 'No limit' });
     const known = periodOptions.some((o) => o.value === f.value?.per);
     const options = f.value && !known ? [...periodOptions, { value: f.value.per, label: f.value.per }] : periodOptions;
     const per = h('select', { 'aria-label': 'Period' }, options.map((o) => h('option', { value: o.value, selected: o.value === (f.value?.per ?? '1m0s') }, `per ${o.label}`)));
     return {
       controls: h('div', { class: 'pair' }, requests, per),
-      read: () => (requests.value === '' ? undefined : { ...f.value, requests: requests.valueAsNumber, per: per.value }),
+      read: () => {
+        const n = requests.valueAsNumber;
+        if (n === shown && per.value === f.value.per) return f.value;
+        if (requests.value === '' && !requests.validity.badInput) return undefined;
+        // Loom would complain about the two numbers, which nobody has typed.
+        if (!Number.isInteger(n) || n < 1) throw Object.assign(new Error('must be a whole number above 0'), { field: f.name });
+        return divide(n, per.value, f.value);
+      },
     };
   },
   json: (f, id) => {

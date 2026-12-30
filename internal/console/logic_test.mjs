@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { History, condition, example, form, limit, params, remaining, story, verdict, words } from './static/logic.js';
+import { History, condition, divide, example, form, limit, params, remaining, story, total, verdict, words } from './static/logic.js';
 
 test('a wait is given in one unit and never too short', () => {
   const at = (seconds) => remaining(seconds * 1000, 0);
@@ -72,9 +72,37 @@ test('an example fits its schema', () => {
 });
 
 test('a limit reads like a sentence', () => {
-  assert.equal(limit({ requests: 5000, per: '1m0s' }), '5,000 per minute');
-  assert.equal(limit({ requests: 4, per: '30s' }), '4 per 30s');
+  assert.equal(limit({ requests: 4500, per: '1m0s', burst: 500 }), '5,000 per minute');
+  assert.equal(limit({ requests: 4, per: '30s', burst: 1 }), '5 per 30s');
   assert.equal(limit(undefined), 'None set');
+});
+
+test('the total of a limit is the most that Loom lets through', () => {
+  assert.equal(total({ requests: 50, burst: 50 }), 100);
+  assert.equal(total({ requests: 100 }), 110, 'an unset burst is a tenth');
+  assert.equal(total({ requests: 19 }), 20, 'rounded down');
+  assert.equal(total({ requests: 4 }), 5, 'but at least one');
+});
+
+test('a total is divided so that it is used up, never exceeded, and read back as it was typed', () => {
+  for (const n of [1, 2, 3, 9, 10, 14, 15, 99, 100, 4999, 1e9]) {
+    const l = divide(n, '1m0s');
+    assert.equal(total(l), n, JSON.stringify(l));
+    assert.ok(l.requests >= 1 && (l.burst === undefined || l.burst >= 1), JSON.stringify(l));
+  }
+  assert.deepEqual(divide(100, '1h0m0s'), { requests: 90, per: '1h0m0s', burst: 10 });
+  assert.deepEqual(divide(2, '1s'), { requests: 1, per: '1s', burst: 1 });
+  assert.deepEqual(divide(1, '1s'), { requests: 1, per: '1s' }, 'Loom makes a burst of 1 of it, but it is not a limit of 2');
+});
+
+test('a burst that was chosen through the API outlasts a change of the limit', () => {
+  const parts = (n, before) => { const l = divide(n, '1m0s', before); return [l.requests, l.burst]; };
+  assert.deepEqual(parts(200, { requests: 50, burst: 50 }), [150, 50]);
+  assert.deepEqual(parts(200, { requests: 100, burst: 1 }), [199, 1], 'a small one too');
+  assert.deepEqual(parts(60, { requests: 50, burst: 50 }), [30, 30], 'half of the limit stays for the steady rate');
+  assert.deepEqual(parts(1, { requests: 50, burst: 50 }), [1, undefined]);
+  for (const n of [1, 2, 10, 15, 1000]) assert.deepEqual(parts(100, divide(n, '1m0s')), [90, 10], `the console chose the one of ${n}`);
+  assert.deepEqual(parts(100, { requests: 100 }), [90, 10], 'none was chosen');
 });
 
 test('a story names the keys a request went through', () => {
