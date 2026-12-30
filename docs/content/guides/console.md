@@ -33,7 +33,9 @@ The console takes these notes itself while you look. So a thread begins when you
 A few things exist only in the [admin API](../reference/admin-api.md): extra headers of a key, a base URL of its own, its end date and the burst of its quota. The console leaves them as they are when you edit something else.
 
 > [!NOTE]
-> The limit that you enter for a key becomes `requests` of its quota, and a tenth of that may go at once on top. If the API allows exactly 100 requests a minute, enter 90. [Keys and quotas](keys.md#set-a-quota) explains why.
+> As the limit of a key, enter what the API allows. With 100 a minute, Loom sends no more than 100 requests in any minute. The console divides the number for this: a tenth becomes the `burst`, here 10, and the other 90 are `requests`. [Keys and quotas](keys.md#set-a-quota) explains both. If you have chosen another burst through the API, it stays when you change the limit, up to half of the new one.
+>
+> The limit that you see is the sum of the two. A key with 100 `requests` and no `burst` shows 110, because Loom lets a tenth more through by itself. The limit of a caller works in the same way.
 
 ## How safe it is
 
