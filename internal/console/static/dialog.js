@@ -21,7 +21,19 @@ const kinds = {
   },
   number: (f, id) => {
     const input = h('input', { id, type: 'number', min: 1, step: 1, value: f.value ?? '', ...f.props });
-    return { controls: input, read: () => (input.value === '' ? undefined : input.valueAsNumber) };
+    return {
+      controls: input,
+      read: () => {
+        // Browsers report something like 1e as an empty value too, but only a field
+        // that is really empty means that nothing is set.
+        if (input.value === '' && !input.validity.badInput) return undefined;
+        const n = input.valueAsNumber;
+        // Loom would complain about a Go type, or about the two numbers of a limit,
+        // which nobody has typed.
+        if (!Number.isInteger(n) || n < 1) throw Object.assign(new Error('must be a whole number above 0'), { field: f.name });
+        return n;
+      },
+    };
   },
   choice: (f, id) => {
     const select = h('select', { id, ...f.props }, f.options.map((o) => h('option', { value: o.value, selected: o.value === f.value }, o.label)));
@@ -47,18 +59,16 @@ const kinds = {
     // One number stands for the two that Loom keeps. They stay as they are unless
     // another limit is entered.
     const shown = f.value && total(f.value);
-    const requests = h('input', { id, type: 'number', min: 1, step: 1, value: shown ?? '', placeholder: 'No limit' });
+    const requests = kinds.number({ name: f.name, value: shown, props: { placeholder: 'No limit' } }, id);
     const known = periodOptions.some((o) => o.value === f.value?.per);
     const options = f.value && !known ? [...periodOptions, { value: f.value.per, label: f.value.per }] : periodOptions;
     const per = h('select', { 'aria-label': 'Period' }, options.map((o) => h('option', { value: o.value, selected: o.value === (f.value?.per ?? '1m0s') }, `per ${o.label}`)));
     return {
-      controls: h('div', { class: 'pair' }, requests, per),
+      controls: h('div', { class: 'pair' }, requests.controls, per),
       read: () => {
-        const n = requests.valueAsNumber;
+        const n = requests.read();
+        if (n === undefined) return undefined;
         if (n === shown && per.value === f.value.per) return f.value;
-        if (requests.value === '' && !requests.validity.badInput) return undefined;
-        // Loom would complain about the two numbers, which nobody has typed.
-        if (!Number.isInteger(n) || n < 1) throw Object.assign(new Error('must be a whole number above 0'), { field: f.name });
         return divide(n, per.value, f.value);
       },
     };

@@ -193,19 +193,41 @@ test('the console adds the same burst to a limit without one as Loom does', asyn
   await key.filter({ hasText: '50% of limit left' }).waitFor(); // one of two
 });
 
-test('a limit that makes no sense is refused', async (t) => {
-  await add('nonsense');
+test('a number that makes no sense is refused, and what was set stays', async (t) => {
+  const path = '/admin/v1/services';
+  const rate_limit = { requests: 90, per: '1m0s', burst: 10 };
+  const set = { weight: 3, quota: { rate_limit, max_in_flight: 4 } };
+  await server.call('nonsense', 'POST', path, { name: 'acme', base_url: server.api, policy: { strategy: 'weighted_round_robin' } });
+  await server.call('nonsense', 'POST', `${path}/acme/keys`, { label: 'key-1', secret: 'demo-key-1', ...set });
+  const stored = async () => {
+    const { keys: [{ weight, quota }] } = await server.call('nonsense', 'GET', `${path}/acme/keys`);
+    return { weight, quota };
+  };
   const page = await signIn(t, 'nonsense');
   await page.goto(`${server.console}#/services/acme`);
   const dialog = page.getByRole('dialog');
-  for (const typed of ['0', '2.5', '1e']) { // the browser takes the last one for an empty field
-    await page.getByRole('button', { name: 'Add key' }).click();
-    await dialog.getByLabel('Limit').pressSequentially(typed);
+  await page.getByRole('button', { name: 'key-1' }).click();
+  // enter changes one field of the key and sends the form.
+  const enter = async (label, typed) => {
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await dialog.getByLabel(label).fill('');
+    await dialog.getByLabel(label).pressSequentially(typed);
     await page.keyboard.press('Enter');
-    await dialog.locator('.field', { hasText: 'Limit' }).getByText('Must be a whole number above 0.').waitFor();
-    await page.keyboard.press('Escape');
-    await gone(page);
+  };
+
+  for (const label of ['Limit', 'Requests at once', 'Weight']) {
+    for (const typed of ['0', '2.5', '1e']) { // the browser takes the last one for an empty field
+      await enter(label, typed);
+      await dialog.locator('.field', { hasText: label }).getByText('Must be a whole number above 0.').waitFor();
+      await page.keyboard.press('Escape');
+      await gone(page);
+    }
   }
+  assert.deepEqual(await stored(), set);
+
+  await enter('Requests at once', '');
+  await gone(page);
+  assert.deepEqual(await stored(), { weight: 3, quota: { rate_limit } }, 'a field that is really empty removes the setting');
 });
 
 test('the focus stays where the work is', async (t) => {
