@@ -71,7 +71,7 @@ export class CallersView {
       !c && { name: 'name', label: 'Name', hint: 'Lower case letters, digits, dots and dashes.', props: { placeholder: 'web-app' } },
       { name: 'role', kind: 'choice', label: 'Role', value: c?.role ?? 'client', options: offered.map(([value, label]) => ({ value, label })) },
       this.ctx.services.length > 0 && { name: 'services', kind: 'many', label: 'Services', value: c?.services, options: [...new Set([...this.ctx.services.map((s) => s.name), ...(c?.services ?? [])])], hint: 'Choose none to allow all of them.' },
-      { name: 'rate_limit', kind: 'limit', label: 'Limit', optional: true, value: c?.rate_limit },
+      { name: 'rate_limit', kind: 'limit', label: 'Limit', optional: true, value: c?.rate_limit, hint: 'What you allow this caller, for all services together.' },
       { name: 'expires_at', kind: 'date', label: 'Works until', optional: true, value: c?.expires_at },
     ];
   }

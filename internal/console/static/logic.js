@@ -99,10 +99,34 @@ export function params(spec) {
   return out;
 }
 
+// Loom keeps a limit as a steady rate and a burst, which may go at once after a
+// quiet time, and lets at most both together through in any window. A provider
+// names only that total. So the console shows it, and divides what is typed.
+
+// total is the most that a limit lets through. An unset burst counts as what
+// NewGCRA in internal/balancer makes of it.
+export function total({ requests, burst }) {
+  if (requests === 1 && !burst) return 1; // see divide
+  return requests + (burst || Math.max(1, Math.floor(requests / 10)));
+}
+
+// divide makes a limit of a total. A tenth becomes the burst, unless the limit
+// before had one that the console would not have chosen. That comes from the API,
+// for a reason, so it stays, but leaves at least half for the steady rate.
+export function divide(n, per, before) {
+  // One request per window is the least there is. It could be written as 1 and 1,
+  // but so is a total of two, and the missing burst tells them apart.
+  if (n === 1) return { requests: 1, per };
+  const tenth = (all) => Math.max(1, Math.round(all / 10));
+  const chosen = before?.burst && before.burst !== tenth(total(before));
+  const burst = chosen ? Math.min(before.burst, Math.floor(n / 2)) : tenth(n);
+  return { requests: n - burst, per, burst };
+}
+
 // limit reads back a rate limit as a person would say it.
 const periods = { '1s': 'second', '10s': '10 seconds', '1m0s': 'minute', '1h0m0s': 'hour', '24h0m0s': 'day' };
 export function limit(l) {
-  return l ? `${l.requests.toLocaleString('en')} per ${periods[l.per] ?? l.per}` : 'None set';
+  return l ? `${total(l).toLocaleString('en')} per ${periods[l.per] ?? l.per}` : 'None set';
 }
 
 export const periodOptions = Object.entries(periods).map(([value, label]) => ({ value, label }));

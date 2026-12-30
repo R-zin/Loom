@@ -115,6 +115,99 @@ test('a key at its limit says how long it rests', async (t) => {
   await page.getByText('0 of 1 ready').first().waitFor();
 });
 
+test('a limit is entered as the provider names it, and read back like that', async (t) => {
+  await add('typed');
+  const page = await signIn(t, 'typed');
+  await page.goto(`${server.console}#/services/acme`);
+  const dialog = page.getByRole('dialog');
+  const field = dialog.getByLabel('Limit');
+  const key = page.locator('.key', { hasText: 'key-1' });
+  await key.getByRole('button', { name: 'key-1' }).click();
+  let shown = '';
+  for (const [typed, parts] of [['100', { requests: 90, burst: 10 }], ['2', { requests: 1, burst: 1 }], ['1', { requests: 1 }]]) {
+    await key.getByRole('button', { name: 'Edit' }).click();
+    assert.equal(await field.inputValue(), shown);
+    await field.fill(typed);
+    await dialog.getByRole('button', { name: 'Save key' }).click();
+    await key.getByText(`${typed} per minute`, { exact: true }).waitFor();
+    const { keys } = await server.call('typed', 'GET', '/admin/v1/services/acme/keys');
+    assert.deepEqual(keys[0].quota, { rate_limit: { per: '1m0s', ...parts } });
+    shown = typed;
+  }
+
+  await page.getByRole('link', { name: 'Callers' }).click();
+  await page.getByRole('button', { name: 'Add caller' }).click();
+  await dialog.getByLabel('Name', { exact: true }).fill('web-app');
+  await field.fill('100');
+  await dialog.getByRole('button', { name: 'Add caller' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'web-app' }).click();
+  await page.getByText('100 per minute', { exact: true }).waitFor();
+  const { callers } = await server.call('typed', 'GET', '/admin/v1/callers');
+  assert.deepEqual(callers[0].rate_limit, { requests: 90, per: '1m0s', burst: 10 }, 'a limit means the same for a caller');
+});
+
+test('a burst that was set through the API stays', async (t) => {
+  await add('bursts');
+  const path = '/admin/v1/services/acme/keys';
+  const { keys: [{ id }] } = await server.call('bursts', 'GET', path);
+  const rate_limit = { requests: 20, per: '1m0s', burst: 80 };
+  await server.call('bursts', 'PATCH', `${path}/${id}`, { quota: { rate_limit } });
+  const page = await signIn(t, 'bursts');
+  await page.goto(`${server.console}#/services/acme`);
+  const dialog = page.getByRole('dialog');
+  const key = page.locator('.key', { hasText: 'key-1' });
+  await key.getByRole('button', { name: 'key-1' }).click();
+  await key.getByText('100 per minute', { exact: true }).waitFor();
+  // edit returns the quota once the page shows the change.
+  const edit = async (change, shown) => {
+    await key.getByRole('button', { name: 'Edit' }).click();
+    await change();
+    await dialog.getByRole('button', { name: 'Save key' }).click();
+    await key.getByText(shown, { exact: true }).waitFor();
+    return (await server.call('bursts', 'GET', path)).keys[0].quota;
+  };
+
+  let quota = await edit(() => dialog.getByLabel('Requests at once').fill('4'), 'At once');
+  assert.deepEqual(quota, { rate_limit, max_in_flight: 4 }, 'when something else is changed');
+  quota = await edit(() => dialog.getByLabel('Limit').fill('1000'), '1,000 per minute');
+  assert.deepEqual(quota.rate_limit, { requests: 920, per: '1m0s', burst: 80 }, 'when the limit is raised');
+  quota = await edit(() => dialog.getByLabel('Period').selectOption({ label: 'per hour' }), '1,000 per hour');
+  assert.deepEqual(quota.rate_limit, { requests: 920, per: '1h0m0s', burst: 80 }, 'when it is for another time');
+  quota = await edit(() => dialog.getByLabel('Limit').fill(''), 'None set');
+  assert.deepEqual(quota, { max_in_flight: 4 }, 'until the limit is removed');
+});
+
+test('the console adds the same burst to a limit without one as Loom does', async (t) => {
+  await server.call('unset', 'POST', '/admin/v1/services', { name: 'acme', base_url: server.api });
+  await server.call('unset', 'POST', '/admin/v1/services/acme/keys', {
+    label: 'key-1', secret: 'demo-key-1', quota: { rate_limit: { requests: 29, per: '24h' } },
+  });
+  await server.call('unset', 'PUT', '/admin/v1/services/acme/operations/list', { method: 'GET', path: '/v1/items/1' });
+  const page = await signIn(t, 'unset');
+  await page.goto(`${server.console}#/services/acme`);
+  const key = page.locator('.key');
+  await key.getByRole('button', { name: 'key-1' }).click();
+  await key.getByText('31 per day', { exact: true }).waitFor();
+  await server.call('unset', 'POST', '/v1/route', { service: 'acme', operation: 'list' });
+  await key.filter({ hasText: '50% of limit left' }).waitFor(); // one of two
+});
+
+test('a limit that makes no sense is refused', async (t) => {
+  await add('nonsense');
+  const page = await signIn(t, 'nonsense');
+  await page.goto(`${server.console}#/services/acme`);
+  const dialog = page.getByRole('dialog');
+  for (const typed of ['0', '2.5', '1e']) { // the browser takes the last one for an empty field
+    await page.getByRole('button', { name: 'Add key' }).click();
+    await dialog.getByLabel('Limit').pressSequentially(typed);
+    await page.keyboard.press('Enter');
+    await dialog.locator('.field', { hasText: 'Limit' }).getByText('Must be a whole number above 0.').waitFor();
+    await page.keyboard.press('Escape');
+    await gone(page);
+  }
+});
+
 test('the focus stays where the work is', async (t) => {
   await add('focus');
   const page = await signIn(t, 'focus');
