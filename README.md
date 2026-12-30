@@ -504,7 +504,7 @@ deployed.
 
 `docs/content/` holds the documentation as Markdown files, and Hugo makes a website of them. A change that arrives on
 `main` is published on GitHub Pages. For that, *Source* must be set to *GitHub Actions* once, in the repository's
-settings under *Pages*.
+settings under *Pages*. The workflows that GitHub suggests there are not needed: `docs.yml` does the publishing.
 
 ## License
 
