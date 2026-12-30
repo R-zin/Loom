@@ -7,6 +7,9 @@ not rate limited, signs it and sends it. A 429 on one key moves the request to a
 failing the caller, and no client needs an SDK or sees a provider's key. AI agents can use the same
 operations as tools, over the Model Context Protocol.
 
+This page is an overview. The [documentation](https://r-zin.github.io/Loom/) has step-by-step guides, advice for
+production and a reference of every endpoint, field, error and setting.
+
 - [Quickstart](#quickstart)
 - [Console](#console)
 - [Describing operations](#describing-operations)
@@ -432,8 +435,8 @@ Decisions behind it:
   bound to the record they belong to, so swapping rows in the database breaks decryption. To rotate the
   master key, put the new one first in `LOOM_MASTER_KEYS`, keep the old one after a comma, restart, and
   `POST /admin/v1/vault/rewrap`. Then drop the old one.
-- **The request path does not wait for the database.** The router works from an in-memory snapshot, refreshed
-  every 5 seconds, and keeps going through a database outage. Known callers stay valid for 5 minutes of
+- **The request path hardly touches the database.** The router works from an in-memory snapshot, which it renews
+  once it is 5 seconds old, and keeps going through a database outage. Known callers stay valid for 5 minutes of
   an outage; after that Loom refuses them, since they may have been revoked.
 - **Limits live in memory, per replica.** Quotas, cooldowns, breakers and idempotency records are not
   shared. With *n* replicas, give each key a quota of 1/*n* of the real one. Send a client's retries to the same
@@ -478,15 +481,17 @@ exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 ```sh
 make            # lint, test with the race detector, build into bin/
 make up smoke   # start the stack and test it from the outside
-make test-web   # test the console and the website in a browser; the Makefile says what this needs
+make test-web   # test console, website and documentation in a browser; the Makefile says what this needs
 make skill      # pack the skill for coding agents again after a change to it
+make docs       # build the documentation into docs/public; docs-preview shows it while you write
 go test ./test/e2e -run xxx -bench .
 ```
 
 Tests run against PostgreSQL too if `LOOM_TEST_POSTGRES_URL` is set. `test/e2e` runs the real application
 against `internal/mockupstream`, an API that limits each key and records every request that ignores a
 `Retry-After`. It also runs the commands of the skill in `skills/loom-proxy`, except those that install or start Loom,
-and compares the skill's reference with the code, so a change to the API may need one there too.
+and compares the skill's reference with the code, so a change to the API may need one there too. The same goes for the
+examples and the reference in the documentation.
 
 As a reference point, the benchmarks above handle about 20,000 requests or 10,000 tool calls per second on
 4 cores at 2.3 GHz, with the client, Loom and the fake upstream sharing the machine.
@@ -497,7 +502,11 @@ change that when the default policy changes. To publish it, import this reposito
 [Vercel](https://vercel.com/new) and keep the settings it proposes: `vercel.json` says that only `website/` is
 deployed.
 
+`docs/content/` holds the documentation as Markdown files, and Hugo makes a website of them. A change that arrives on
+`main` is published on GitHub Pages. For that, *Source* must be set to *GitHub Actions* once, in the repository's
+settings under *Pages*. The workflows that GitHub suggests there are not needed: `docs.yml` does the publishing.
+
 ## License
 
-Loom is licensed under the [Apache License 2.0](LICENSE). The fonts of the console and the website, Familjen Grotesk
-and Reddit Mono, are under the [SIL Open Font License 1.1](website/fonts/license.txt).
+Loom is licensed under the [Apache License 2.0](LICENSE). The fonts of the console, the website and the documentation,
+Familjen Grotesk and Reddit Mono, are under the [SIL Open Font License 1.1](website/fonts/license.txt).

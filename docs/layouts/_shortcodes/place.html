@@ -1,0 +1,13 @@
+{{- /* Where Loom stands. */ -}}
+<figure class="place">
+<ul class="three">
+<li><b>Your code</b> has a token of Loom</li>
+<li><b>Loom</b> has the keys</li>
+<li><b>The API</b> gets signed requests</li>
+</ul>
+{{ partial "weaving.html" (dict "from" 0 "to" 100 "at" (slice 40 50 60) "names" slice "rows" (slice
+  (dict "tried" (slice 1) "rest" slice)
+  (dict "tried" (slice 2) "rest" slice)
+  (dict "tried" (slice 3) "rest" slice))) }}
+<figcaption>Three requests and three keys. Each request lies on top of the key that signs it.</figcaption>
+</figure>

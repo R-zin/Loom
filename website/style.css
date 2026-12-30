@@ -250,7 +250,7 @@ footer .cloth svg { width: 94%; margin: 2% 3%; color: var(--haze); }
 @media (max-width: 819px) {
   .hero { --row: 60px; --left: 26px; --height: 356px; grid-template: var(--height) auto auto auto / var(--left) minmax(0, 1fr); padding-top: 72px; }
   .nav { height: 72px; }
-  .nav nav a:not(:last-child) { display: none; }
+  .nav nav a[href^="#"] { display: none; }
   .hero h1 { font-size: min(23cqw, 23cqh); }
   .hero h1 span { white-space: normal; }
   .keys { grid-area: 2 / 1 / 3 / 3; margin-top: 34px; }

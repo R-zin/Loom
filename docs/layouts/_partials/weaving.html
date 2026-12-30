@@ -1,0 +1,32 @@
+{{- /* Requests as horizontal threads and keys as vertical ones. A request lies on top of the key that signs it.
+       Positions are percentages, so that the drawing fits any width while its text keeps its size.
+
+       from, to: where the requests begin and end, in percent
+       at:       where the keys are, in percent
+       names:    of the keys
+       rows:     label, tried (keys in this order, the last one signs), rest (keys that rest), note
+       all:      if set, a request lies on top of all that it has tried */ -}}
+{{- $row := 34 -}}
+{{- $top := cond (gt (len .names) 0) 30 4 -}}
+{{- $at := .at }}{{ $all := .all -}}
+<svg class="weaving" width="100%" height="{{ add $top (mul $row (len .rows)) }}" aria-hidden="true">
+{{- range $i, $name := .names }}
+<text x="{{ index $at $i }}%" y="15" text-anchor="middle">{{ $name }}</text>
+{{- end }}
+{{- $from := .from }}{{ $to := .to }}
+{{- range $n, $r := .rows }}
+{{- $y := add $top (mul $row $n) 17 }}
+{{- with $r.label }}<text x="0" y="{{ add $y 5 }}">{{ . }}</text>{{ end }}
+<line class="request" x1="{{ $from }}%" x2="{{ $to }}%" y1="{{ $y }}" y2="{{ $y }}"/>
+{{- range $i, $x := $at }}
+{{- $key := add $i 1 }}
+<line class="ground" x1="{{ $x }}%" x2="{{ $x }}%" y1="{{ sub $y 17 }}" y2="{{ add $y 17 }}"/>
+<line class="key{{ if in $r.rest $key }} rest{{ end }}" x1="{{ $x }}%" x2="{{ $x }}%" y1="{{ sub $y 17 }}" y2="{{ add $y 17 }}"/>
+{{- end }}
+{{- $last := index $r.tried (sub (len $r.tried) 1) }}
+{{- range $r.tried }}
+<svg x="{{ index $at (sub . 1) }}%" y="{{ $y }}" overflow="visible"><rect class="ground" x="-6" y="-6" width="12" height="12"/><rect class="{{ if or $all (eq . $last) }}over{{ else }}refused{{ end }}" x="-9" y="-3" width="18" height="6"/></svg>
+{{- end }}
+{{- with $r.note }}<text x="100%" y="{{ add $y 5 }}" text-anchor="end">{{ . }}</text>{{ end }}
+{{- end }}
+</svg>

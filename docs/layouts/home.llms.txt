@@ -1,0 +1,13 @@
+# Loom
+
+> {{ .Description }}
+{{ range site.Sections.ByWeight }}
+## {{ .Title }}
+{{ range .RegularPages.ByWeight }}
+- [{{ .Title }}]({{ .Permalink }}): {{ .Description | markdownify | plainify | htmlUnescape }}
+{{- end }}
+{{ end }}
+## Source
+
+- [Repository]({{ site.Params.source }}): the code, under the Apache License 2.0
+- [Skill for coding agents]({{ site.Params.source }}/tree/main/skills/loom-proxy): instructions for agents that set up and use Loom

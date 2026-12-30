@@ -1,0 +1,16 @@
+{{- /* What the search looks through: every page, cut at its headings, without the drawings and what describes them. */ -}}
+{{- $pages := slice -}}
+{{- range partialCached "order.html" . -}}
+  {{- $content := .Content | replaceRE `(?s)<svg x=.*?</svg>` "" | replaceRE `(?s)<svg .*?</svg>|<form>.*?</form>|<p class="sr">.*?</p>` "" -}}
+  {{- $content = $content | replaceRE `<(tbody|/t[dh])[^>]*>` "</p>" }}{{/* plainify makes this a line break */ -}}
+  {{- $parts := split $content "<h2 id=" -}}
+  {{- $texts := slice (dict "t" (print .Description " " (index $parts 0 | plainify) | htmlUnescape | strings.TrimSpace)) -}}
+  {{- range after 1 $parts -}}
+    {{- $id := index (split . `"`) 1 -}}
+    {{- $rest := split . "</h2>" -}}
+    {{- $title := index $rest 0 | printf "<h2 id=%s" | plainify | htmlUnescape | strings.TrimSpace -}}
+    {{- $texts = $texts | append (dict "h" $title "i" $id "t" (delimit (after 1 $rest) " " | plainify | htmlUnescape | strings.TrimSpace)) -}}
+  {{- end -}}
+  {{- $pages = $pages | append (dict "u" .RelPermalink "n" .Title "k" (delimit .Keywords " ") "p" $texts) -}}
+{{- end -}}
+{{- $pages | jsonify -}}

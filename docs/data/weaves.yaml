@@ -1,0 +1,7 @@
+# Each part of the documentation has a weave of its own, from the simplest to
+# the most elaborate. A 1 is a place where the upright thread lies on top.
+plain: ["10", "01"]
+twill: ["1100", "0110", "0011", "1001"]
+basket: ["1100", "1100", "0011", "0011"]
+satin: ["01111", "11011", "11110", "10111", "11101"]
+diamond: ["100011", "110110", "011100", "110110", "100011", "001001"]

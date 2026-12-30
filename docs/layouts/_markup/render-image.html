@@ -1,0 +1,4 @@
+{{- $img := resources.Get (path.Base .Destination) -}}
+{{- if not $img }}{{ errorf "%s shows %s, which does not exist" .PageInner.File.Path .Destination }}{{ end -}}
+<img src="{{ $img.RelPermalink }}" width="{{ $img.Width }}" height="{{ $img.Height }}" alt="{{ .PlainText }}" loading="lazy" decoding="async">
+{{- /**/ -}}

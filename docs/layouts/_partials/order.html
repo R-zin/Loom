@@ -1,0 +1,4 @@
+{{- /* All pages in the order in which they are read. */ -}}
+{{- $all := slice -}}
+{{- range site.Sections.ByWeight }}{{ range .RegularPages.ByWeight }}{{ $all = $all | append . }}{{ end }}{{ end -}}
+{{- return $all -}}

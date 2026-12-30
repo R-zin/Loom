@@ -257,26 +257,44 @@ func TestSkillExamples(t *testing.T) {
 	}
 }
 
+// source returns the code in these files, without that of tests.
+func source(t *testing.T, files string) string {
+	t.Helper()
+	names, err := filepath.Glob("../../" + files)
+	if err != nil || len(names) == 0 {
+		t.Fatal(files, err)
+	}
+	var all strings.Builder
+	for _, name := range names {
+		if b, err := os.ReadFile(name); err != nil {
+			t.Fatal(err)
+		} else if !strings.HasSuffix(name, "_test.go") {
+			all.Write(b)
+		}
+	}
+	return all.String()
+}
+
+// Where the code defines the codes of errors and the states of keys.
+const (
+	errorCode = `\bCode(?:: |[^=\n]* = (?:http\.\w+, )?)"(\w+)"`
+	keyState  = `(?:Reason\w+ += |state: |block\(|a\.state = true, )"(\w+)"`
+)
+
+// scopes returns what a role permits, sorted.
+func scopes(role string) (found []string) {
+	for _, s := range (domain.Caller{Role: domain.Role(role)}).Effective() {
+		found = append(found, string(s))
+	}
+	slices.Sort(found)
+	return found
+}
+
 // TestSkillReference compares the skill's reference with the code, so that
 // neither changes alone.
 func TestSkillReference(t *testing.T) {
 	skill := skillFiles(t)
 	api, failures, running := skill["references/api.md"], skill["references/errors.md"], skill["references/running.md"]
-	source := func(files string) string {
-		names, err := filepath.Glob("../../internal/" + files)
-		if err != nil || len(names) == 0 {
-			t.Fatal(files, err)
-		}
-		var all strings.Builder
-		for _, name := range names {
-			if b, err := os.ReadFile(name); err != nil {
-				t.Fatal(err)
-			} else if !strings.HasSuffix(name, "_test.go") {
-				all.Write(b)
-			}
-		}
-		return all.String()
-	}
 	same := func(what string, documented, actual []string) {
 		t.Helper()
 		if !slices.Equal(documented, actual) {
@@ -284,18 +302,11 @@ func TestSkillReference(t *testing.T) {
 		}
 	}
 
-	same("error codes", find("(?m)^\\| \\d+ \\| `(\\w+)`", failures),
-		find(`\bCode(?:: |[^=\n]* = (?:http\.\w+, )?)"(\w+)"`, source("httpapi/*.go")+source("proxy/*.go")))
-	same("states", find("(?m)^\\| `(\\w+)` \\|", failures),
-		find(`(?:Reason\w+ += |state: |block\(|a\.state = true, )"(\w+)"`, source("balancer/*.go")))
-	same("settings", find("`(LOOM_\\w+)`", running), find(`"(LOOM_\w+)"`, source("config/config.go")))
+	same("error codes", find("(?m)^\\| \\d+ \\| `(\\w+)`", failures), find(errorCode, source(t, "internal/httpapi/*.go")+source(t, "internal/proxy/*.go")))
+	same("states", find("(?m)^\\| `(\\w+)` \\|", failures), find(keyState, source(t, "internal/balancer/*.go")))
+	same("settings", find("`(LOOM_\\w+)`", running), find(`"(LOOM_\w+)"`, source(t, "internal/config/config.go")))
 	for _, m := range regexp.MustCompile("(?m)^\\| `(\\w+)` \\| ((?:`\\w+:\\w+`[, ]*)+)\\|").FindAllStringSubmatch(api, -1) {
-		var scopes []string
-		for _, s := range (domain.Caller{Role: domain.Role(m[1])}).Effective() {
-			scopes = append(scopes, string(s))
-		}
-		slices.Sort(scopes)
-		same("scopes of "+m[1], find("`([^`]+)`", m[2]), scopes)
+		same("scopes of "+m[1], find("`([^`]+)`", m[2]), scopes(m[1]))
 	}
 
 	fields := func(where, text string, types ...any) {

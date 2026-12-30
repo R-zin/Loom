@@ -1,0 +1,57 @@
+# The documentation. `make docs` builds it into docs/public, and
+# .github/workflows/docs.yml publishes it on GitHub Pages, at this address:
+baseURL = "https://r-zin.github.io/Loom/"
+title = "Loom documentation"
+locale = "en"
+disableKinds = ["taxonomy", "term", "rss"]
+
+[params]
+description = "How to set up, use and run Loom, a proxy that spreads API requests over a pool of keys."
+source = "https://github.com/R-zin/Loom"
+website = "https://loom-red-beta.vercel.app"
+
+[build]
+noJSConfigInAssets = true
+
+[outputs]
+home = ["html", "json", "llms"]
+section = ["html"]
+page = ["html"]
+
+# An index of the pages for language models, see https://llmstxt.org.
+[outputFormats.llms]
+mediaType = "text/plain"
+baseName = "llms"
+isPlainText = true
+
+[markup.goldmark.parser.attribute]
+block = true
+
+[markup.highlight]
+noClasses = false
+
+[markup.tableOfContents]
+startLevel = 2
+endLevel = 3
+
+[[module.mounts]]
+source = "static"
+target = "static"
+
+# The docs share these with the website.
+[[module.mounts]]
+source = "../website/fonts"
+target = "static/fonts"
+
+[[module.mounts]]
+source = "../website/icon.svg"
+target = "static/icon.svg"
+
+# The README shows this picture as well.
+[[module.mounts]]
+source = "console.png"
+target = "assets/console.png"
+
+[[module.mounts]]
+source = "assets"
+target = "assets"

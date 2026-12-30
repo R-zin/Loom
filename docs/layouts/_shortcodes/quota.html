@@ -1,0 +1,23 @@
+{{- /* Finds the quota for a provider's limit. assets/js/quota.js answers to the form;
+       without it, this shows 100 requests a minute, half of them at once. */ -}}
+<figure class="quota">
+<form>
+<label>The provider allows <input name="limit" type="number" inputmode="numeric" value="100" min="1" max="1000000000" step="1"></label>
+<label>requests per <select name="per"><option value="1s">second</option><option value="1m" selected>minute</option><option value="1h">hour</option><option value="24h">day</option></select></label>
+<label>Processes of Loom <input name="processes" type="number" inputmode="numeric" value="1" min="1" max="1000" step="1"></label>
+<label class="range"><span class="ask">Your traffic is</span> <span>steady</span> <input name="peaks" type="range" min="5" max="95" step="5" value="50"> <span>in peaks</span></label>
+</form>
+<svg width="100%" height="152" aria-hidden="true">
+<line class="limit" x1="0" x2="100%" y1="2" y2="2"/>
+{{- range seq 0 40 }}
+{{- $x := add 0.6 (mul . 2.47) }}
+<line class="burst" x1="{{ $x }}%" x2="{{ $x }}%" y1="152" y2="77"/><line class="steady" x1="{{ $x }}%" x2="{{ $x }}%" y1="77" y2="{{ sub 77 (mul . 1.875) }}"/>
+{{- end }}
+</svg>
+<ul class="parts" aria-live="polite">
+<li><b>burst</b> <span data-say="burst">50 requests at once, after a quiet time</span></li>
+<li><b>requests</b> <span data-say="steady">then one every 1.2 seconds, 50 in a minute</span></li>
+</ul>
+<div class="code"><pre><code data-say="json">"rate_limit": {"requests": 50, "per": "1m", "burst": 50}</code></pre></div>
+<figcaption data-say="sum">One minute from left to right. The two parts together never exceed 100, the dashed line.</figcaption>
+</figure>

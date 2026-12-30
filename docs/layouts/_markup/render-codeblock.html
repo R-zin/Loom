@@ -1,0 +1,6 @@
+{{- /* {output=true} marks what a command prints, {file="…"} says where a text belongs. */ -}}
+{{- $output := .Attributes.output -}}
+<div class="code{{ if $output }} output{{ end }}">
+{{- with .Attributes.file }}<p>{{ . }}</p>{{ end -}}
+<pre{{ if $output }} aria-label="Output"{{ end }}>{{ with transform.HighlightCodeBlock . }}<code>{{ .Inner }}</code>{{ end }}</pre>
+</div>

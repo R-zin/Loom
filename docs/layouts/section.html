@@ -1,0 +1,17 @@
+{{ define "main" }}
+<article class="page">
+  <header>
+    <p class="where">{{ partial "tile.html" . }}{{ len .RegularPages }} pages</p>
+    <h1>{{ .Title }}</h1>
+    <p class="lead">{{ .Description | markdownify }}</p>
+  </header>
+  <div class="prose">
+{{ .Content }}
+    <ul class="pages">
+    {{- range .RegularPages.ByWeight }}
+      <li><a href="{{ .RelPermalink }}">{{ .Title }}</a> <span>{{ .Description | markdownify }}</span></li>
+    {{- end }}
+    </ul>
+  </div>
+</article>
+{{ end }}

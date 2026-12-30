@@ -1,0 +1,7 @@
+{{- /* Which parts of Loom work on a request, and which on the answer. */ -}}
+<figure>
+{{ partial "weaving.html" (dict "from" 20 "to" 100 "at" (slice 30 45.5 61 76.5 92) "names" (slice "who" "what" "key" "sign" "where") "all" true "rows" (slice
+  (dict "label" "request" "tried" (slice 1 2 3 4 5) "rest" slice)
+  (dict "label" "answer" "tried" (slice 2 3) "rest" slice))) }}
+<figcaption>A request passes five parts of Loom. Two of them also work on the answer: one takes out what you have asked for, the other learns how the key is doing.</figcaption>
+</figure>

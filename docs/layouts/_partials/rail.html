@@ -1,0 +1,18 @@
+{{- $here := . -}}
+<nav class="rail" id="rail" popover aria-label="Documentation">
+  <a class="mark" href="{{ site.Home.RelPermalink }}" aria-label="Loom documentation"{{ if .IsHome }} aria-current="page"{{ end }}>{{ partial "mark.html" . }}</a>
+  <button type="button" class="find" data-search>Search <kbd>/</kbd></button>
+  <div class="tree">
+  {{- range site.Sections.ByWeight }}
+    <details{{ if or (eq $here .) ($here.IsDescendant .) }} open{{ end }}>
+      <summary>{{ partial "tile.html" . }}{{ .Title }}</summary>
+      <ul>
+      {{- range .RegularPages.ByWeight }}
+        <li><a href="{{ .RelPermalink }}"{{ if eq $here . }} aria-current="page"{{ end }}>{{ .LinkTitle }}</a></li>
+      {{- end }}
+      </ul>
+    </details>
+  {{- end }}
+  </div>
+  <p class="out"><a href="{{ site.Params.website }}">Website</a> <a href="{{ site.Params.source }}">GitHub</a></p>
+</nav>

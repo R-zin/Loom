@@ -1,0 +1,36 @@
+name: Docs
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: [.github/workflows/docs.yml] # ci.yml tests the pages themselves
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: Makefile # it names the version of Hugo, which takes a minute to build
+      - run: make docs
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: docs/public }
+
+  # This fails until Settings > Pages > Source is set to "GitHub Actions".
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    concurrency: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
