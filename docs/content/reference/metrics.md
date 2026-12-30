@@ -33,7 +33,7 @@ They are at `/metrics` of the address in `LOOM_OPS_ADDR`, in the format of Prome
 | `reason` | the state that followed: `rate_limited`, `quota_exhausted`, `unavailable`, `auth_rejected` or `circuit_open` |
 
 - Requests that are refused before Loom has looked at them are not counted, such as those without a valid token.
-- `loom_keys` and `loom_in_flight` only have services that have been used since the start.
+- `loom_keys` and `loom_in_flight` only have services that have been used since the start. A service that you delete stays in them until somebody calls it once more or Loom restarts, and so does an alert about its keys.
 - There are also the usual metrics of a Go program, which begin with `go_` and `process_`.
 
 ## Logs
